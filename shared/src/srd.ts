@@ -16,8 +16,8 @@ export interface ClassSpellcasting {
   /** Prepared spell count at each character level (Cleric, Druid, Paladin, Wizard) */
   preparedSpells?: Record<number, number>;
   /**
-   * Prepared spell count formula. The fallback for a class with no `preparedSpells`
-   * column, such as a homebrew class.
+   * Prepared spell count formula. The fallback for any level with no `preparedSpells`
+   * entry, such as every level of a homebrew class with no column.
    */
   preparedFormula?: string;
 }

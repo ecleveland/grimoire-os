@@ -197,6 +197,34 @@ describe('leveledSpellAllowance', () => {
       expect(leveledSpellAllowance(both, 5, 3)).toEqual({ count: 9, mode: 'prepared' });
     });
 
+    describe('a partial column with a formula', () => {
+      const partial: ClassSpellcasting = {
+        ability: 'Wisdom',
+        spellSlotProgression: { 1: { 1: 2 }, 2: { 1: 3 }, 3: {} },
+        preparedSpells: { 1: 7 },
+        preparedFormula: 'level + wisdom modifier',
+      };
+
+      it('uses the column at a level the column covers', () => {
+        // The formula would give 1 + 3 = 4; the column says 7.
+        expect(leveledSpellAllowance(partial, 1, 3)).toEqual({ count: 7, mode: 'prepared' });
+      });
+
+      it('uses the formula at a level the column leaves out', () => {
+        // 2 + 3 = 5.
+        expect(leveledSpellAllowance(partial, 2, 3)).toEqual({ count: 5, mode: 'prepared' });
+      });
+
+      it('uses the formula when the column is empty', () => {
+        const empty: ClassSpellcasting = { ...partial, preparedSpells: {} };
+        expect(leveledSpellAllowance(empty, 2, 3)).toEqual({ count: 5, mode: 'prepared' });
+      });
+
+      it('prepares 0 at a level with no slots', () => {
+        expect(leveledSpellAllowance(partial, 3, 3)).toEqual({ count: 0, mode: 'prepared' });
+      });
+    });
+
     it('reports the column value as the leveled allowance in spellPreparationSummary', () => {
       const spells: SpellEntry[] = [
         { level: 1, name: 'Bless', prepared: true },
