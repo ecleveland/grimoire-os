@@ -103,6 +103,114 @@ describe('leveledSpellAllowance', () => {
       mode: 'known',
     });
   });
+
+  describe('Prepared Spells column (VEG-626)', () => {
+    const column = (values: number[]) =>
+      Object.fromEntries(values.map((count, i) => [i + 1, count]));
+    // Slots at every level, so castsAtLevel never zeroes these out.
+    const everyLevelSlots = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [i + 1, { 1: 2 }])
+    );
+
+    const CLERIC_COLUMN = column([
+      4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22,
+    ]);
+    const PALADIN_COLUMN = column([
+      2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15,
+    ]);
+    const WIZARD_COLUMN = column([
+      4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 18, 19, 21, 22, 23, 24, 25,
+    ]);
+
+    const CLERIC_COL_SC: ClassSpellcasting = {
+      ability: 'Wisdom',
+      spellSlotProgression: everyLevelSlots,
+      preparedSpells: CLERIC_COLUMN,
+    };
+    const PALADIN_COL_SC: ClassSpellcasting = {
+      ability: 'Charisma',
+      spellSlotProgression: everyLevelSlots,
+      preparedSpells: PALADIN_COLUMN,
+    };
+    const WIZARD_COL_SC: ClassSpellcasting = {
+      ability: 'Intelligence',
+      spellSlotProgression: everyLevelSlots,
+      preparedSpells: WIZARD_COLUMN,
+    };
+
+    const BY_NAME = { Paladin: PALADIN_COL_SC, Cleric: CLERIC_COL_SC, Wizard: WIZARD_COL_SC };
+
+    it.each([
+      ['Paladin', 1, 3, 2],
+      ['Paladin', 1, 0, 2],
+      ['Paladin', 5, 3, 6],
+      ['Cleric', 5, 3, 9],
+      ['Wizard', 1, 3, 4],
+      ['Wizard', 3, 3, 6],
+    ] as const)(
+      'reads the column: %s level %i with modifier %i prepares %i',
+      (name, level, mod, count) => {
+        expect(leveledSpellAllowance(BY_NAME[name], level, mod)).toEqual({
+          count,
+          mode: 'prepared',
+        });
+      }
+    );
+
+    it('ignores a negative ability modifier', () => {
+      expect(leveledSpellAllowance(CLERIC_COL_SC, 1, -3)).toEqual({ count: 4, mode: 'prepared' });
+    });
+
+    it('returns a column value of 0 as 0, with no minimum of 1', () => {
+      const sc: ClassSpellcasting = {
+        ability: 'Wisdom',
+        spellSlotProgression: { 1: { 1: 2 } },
+        preparedSpells: { 1: 0 },
+      };
+      expect(leveledSpellAllowance(sc, 1, 3)).toEqual({ count: 0, mode: 'prepared' });
+    });
+
+    it('prepares 0 at a level with no slots yet', () => {
+      const sc: ClassSpellcasting = {
+        ability: 'Charisma',
+        spellSlotProgression: { 1: {} },
+        preparedSpells: { 1: 2 },
+      };
+      expect(leveledSpellAllowance(sc, 1, 3)).toEqual({ count: 0, mode: 'prepared' });
+    });
+
+    it('prepares 0 at a level missing from the column', () => {
+      const sc: ClassSpellcasting = {
+        ability: 'Wisdom',
+        spellSlotProgression: { 1: { 1: 2 }, 2: { 1: 3 } },
+        preparedSpells: { 1: 4 },
+      };
+      expect(leveledSpellAllowance(sc, 2, 3)).toEqual({ count: 0, mode: 'prepared' });
+    });
+
+    it('uses the column over the formula when a class has both', () => {
+      // The formula would give 5 + 3 = 8; the column says 9.
+      const both: ClassSpellcasting = {
+        ...CLERIC_COL_SC,
+        preparedFormula: 'level + wisdom modifier',
+      };
+      expect(leveledSpellAllowance(both, 5, 3)).toEqual({ count: 9, mode: 'prepared' });
+    });
+
+    it('reports the column value as the leveled allowance in spellPreparationSummary', () => {
+      const spells: SpellEntry[] = [
+        { level: 1, name: 'Bless', prepared: true },
+        { level: 1, name: 'Command', prepared: false },
+      ];
+      // Formula would give 5 + 3 = 8 if it ran; the column gives 9.
+      expect(spellPreparationSummary(CLERIC_COL_SC, 5, 3, spells).leveled).toEqual({
+        count: 1,
+        allowed: 9,
+        mode: 'prepared',
+        over: false,
+      });
+    });
+  });
 });
 
 describe('spellPreparationSummary', () => {

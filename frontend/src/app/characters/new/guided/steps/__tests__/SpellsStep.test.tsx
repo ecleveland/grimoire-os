@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
@@ -280,6 +280,37 @@ describe('SpellsStep — spell selection', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Magic Missile' }));
     await waitFor(() => expect(spells()).toBe('1:Shield:true'));
     expect(screen.getByRole('checkbox', { name: 'Burning Hands' })).toBeEnabled();
+  });
+
+  it('caps prepared picks at the Prepared Spells column, not the INT modifier (VEG-626)', async () => {
+    // INT 10 (+0): the old formula would allow 1; the column allows 4.
+    const columnWizard: SrdClass = {
+      ...WIZARD,
+      spellcasting: { ability: 'Intelligence', cantripsKnown: { 1: 3 }, preparedSpells: { 1: 4 } },
+    };
+    const levelOne = ['Magic Missile', 'Shield', 'Burning Hands', 'Mage Armor', 'Sleep'];
+    routeApiFetch([columnWizard], [spell('Fire Bolt', 0), ...levelOne.map(n => spell(n, 1))]);
+    const user = userEvent.setup();
+    renderStep({ ...wizardDraft, abilityScores: scores(10) });
+
+    const prepared = await screen.findByRole('group', { name: /prepared spells/i });
+    await within(prepared).findByRole('checkbox', { name: 'Sleep' });
+    expect(within(prepared).getByText(/0 of 4 chosen/i)).toBeInTheDocument();
+
+    for (const name of levelOne.slice(0, 4)) {
+      await user.click(within(prepared).getByRole('checkbox', { name }));
+    }
+    await waitFor(() =>
+      expect(spells()).toBe(
+        '1:Magic Missile:true,1:Shield:true,1:Burning Hands:true,1:Mage Armor:true'
+      )
+    );
+
+    // A fifth pick is blocked at the cap of 4.
+    const fifth = within(prepared).getByRole('checkbox', { name: 'Sleep' });
+    expect(fifth).toBeDisabled();
+    await user.click(fifth);
+    expect(fifth).not.toBeChecked();
   });
 
   it('reports completion via onValidChange once both allowances are met', async () => {

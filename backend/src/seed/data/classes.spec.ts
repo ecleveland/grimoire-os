@@ -232,6 +232,8 @@ describe('SRD class seed data — cantrips known progression', () => {
 });
 
 describe('SRD class seed data — spells known / prepared formula', () => {
+  const column = (values: number[]) => Object.fromEntries(values.map((count, i) => [i + 1, count]));
+
   describe('spells known classes', () => {
     it.each(SPELLS_KNOWN_CLASSES)('%s should have spellsKnown for levels 1–20', name => {
       const prog = getClass(name).spellcasting?.spellsKnown;
@@ -260,8 +262,6 @@ describe('SRD class seed data — spells known / prepared formula', () => {
 
     // The SRD 5.2.1 class tables call this column "Prepared Spells". The key
     // stays spellsKnown because the character sheet reads it under that name.
-    const column = (values: number[]) =>
-      Object.fromEntries(values.map((count, i) => [i + 1, count]));
     it.each([
       ['Bard', [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22]],
       ['Ranger', [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15]],
@@ -273,15 +273,29 @@ describe('SRD class seed data — spells known / prepared formula', () => {
   });
 
   describe('prepared casters', () => {
-    it.each(PREPARED_CLASSES)('%s should have preparedFormula', name => {
-      const formula = getClass(name).spellcasting?.preparedFormula;
-      expect(formula).toBeDefined();
-      expect(typeof formula).toBe('string');
-      expect(formula!.length).toBeGreaterThan(0);
+    // VEG-626. SRD 5.2.1 replaced the 2014 "level + modifier" formula with a
+    // fixed Prepared Spells column per level.
+    it.each([
+      ['Cleric', [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22]],
+      ['Druid', [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22]],
+      ['Paladin', [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15]],
+      ['Wizard', [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 18, 19, 21, 22, 23, 24, 25]],
+    ])('%s preparedSpells matches the SRD 5.2.1 Prepared Spells column', (name, values) => {
+      expect(getClass(name).spellcasting?.preparedSpells).toEqual(column(values));
+    });
+
+    it.each(PREPARED_CLASSES)('%s should NOT have preparedFormula', name => {
+      expect(getClass(name).spellcasting?.preparedFormula).toBeUndefined();
     });
 
     it.each(PREPARED_CLASSES)('%s should NOT have spellsKnown', name => {
       expect(getClass(name).spellcasting?.spellsKnown).toBeUndefined();
+    });
+  });
+
+  describe('known casters', () => {
+    it.each(SPELLS_KNOWN_CLASSES)('%s should NOT have preparedSpells', name => {
+      expect(getClass(name).spellcasting?.preparedSpells).toBeUndefined();
     });
   });
 
@@ -290,6 +304,10 @@ describe('SRD class seed data — spells known / prepared formula', () => {
       const cls = getClass(name);
       expect(cls.spellcasting?.spellsKnown).toBeUndefined();
       expect(cls.spellcasting?.preparedFormula).toBeUndefined();
+    });
+
+    it.each(NON_CASTERS)('%s should not have preparedSpells', name => {
+      expect(getClass(name).spellcasting?.preparedSpells).toBeUndefined();
     });
   });
 });

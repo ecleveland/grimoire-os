@@ -69,12 +69,15 @@ function castsAtLevel(sc: ClassSpellcasting, level: number): boolean {
 
 /**
  * Leveled-spell allowance at `level`. Known casters (Bard/Ranger/Sorcerer/
- * Warlock) read the spells-known table verbatim; prepared casters (Cleric/Druid/
- * Paladin/Wizard) evaluate `preparedFormula` (`level [/ 2] + <ability> modifier`)
- * with the spellcasting-ability `abilityMod`, clamped to a minimum of 1 — but only
- * once the class actually casts. A class with no slots yet at this level (a
- * homebrew half-caster that starts casting at level 2) prepares 0, since the
- * min-1 clamp must not invent spells for a class that can't cast at this level.
+ * Warlock) read the spells-known table verbatim. Prepared casters (Cleric/Druid/
+ * Paladin/Wizard) read the `preparedSpells` column verbatim, with no ability
+ * modifier and no minimum, and a level missing from the column prepares 0. The
+ * column wins over `preparedFormula` when a class has both. A class with only
+ * `preparedFormula`, such as a homebrew class, evaluates it
+ * (`level [/ 2] + <ability> modifier`) with the spellcasting-ability `abilityMod`,
+ * clamped to a minimum of 1. Either way a prepared caster with no slots yet at
+ * this level (a homebrew half-caster that starts casting at level 2) prepares 0,
+ * so the min-1 clamp cannot invent spells for a class that can't cast yet.
  */
 export function leveledSpellAllowance(
   sc: ClassSpellcasting,
@@ -83,6 +86,10 @@ export function leveledSpellAllowance(
 ): { count: number; mode: SpellMode } {
   if (sc.spellsKnown) {
     return { count: sc.spellsKnown[level] ?? 0, mode: 'known' };
+  }
+  if (sc.preparedSpells) {
+    if (!castsAtLevel(sc, level)) return { count: 0, mode: 'prepared' };
+    return { count: sc.preparedSpells[level] ?? 0, mode: 'prepared' };
   }
   if (sc.preparedFormula) {
     if (!castsAtLevel(sc, level)) return { count: 0, mode: 'prepared' };

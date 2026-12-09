@@ -164,6 +164,36 @@ describe('CreateClassDto (through the production ValidationPipe)', () => {
     await accept(validBody({ spellcasting: { ability: 'Wisdom', pactMagic: value } }));
   });
 
+  it('accepts a preparedSpells column (VEG-626)', async () => {
+    await accept(
+      validBody({ spellcasting: { ability: 'Wisdom', preparedSpells: { 1: 4, 2: 5 } } })
+    );
+  });
+
+  it('accepts preparedSpells together with preparedFormula (VEG-626)', async () => {
+    await accept(
+      validBody({
+        spellcasting: {
+          ability: 'Wisdom',
+          preparedSpells: { 1: 4 },
+          preparedFormula: 'level + wisdom modifier',
+        },
+      })
+    );
+  });
+
+  it('rejects a preparedSpells level above 20 (VEG-626)', async () => {
+    await reject(validBody({ spellcasting: { ability: 'Wisdom', preparedSpells: { 21: 4 } } }));
+  });
+
+  it('rejects a non-numeric preparedSpells count (VEG-626)', async () => {
+    await reject(validBody({ spellcasting: { ability: 'Wisdom', preparedSpells: { 1: 'four' } } }));
+  });
+
+  it('rejects a null preparedSpells (VEG-626)', async () => {
+    await reject(validBody({ spellcasting: { ability: 'Wisdom', preparedSpells: null } }));
+  });
+
   // ── equipmentChoices ──────────────────────────────────
 
   it('rejects an equipment choice missing its `choose` count', async () => {
