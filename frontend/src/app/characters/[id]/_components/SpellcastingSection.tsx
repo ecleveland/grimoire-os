@@ -247,8 +247,7 @@ export default function SpellcastingSection(props: SpellcastingSectionProps) {
                     : 'text-gray-500 dark:text-gray-400'
                 }
               >
-                {prepSummary.leveled.mode === 'prepared' ? 'Prepared' : 'Known'}{' '}
-                {prepSummary.leveled.count} / {prepSummary.leveled.allowed}
+                Prepared {prepSummary.leveled.count} / {prepSummary.leveled.allowed}
               </span>
               {(prepSummary.cantrips.over || prepSummary.leveled.over) && (
                 <span

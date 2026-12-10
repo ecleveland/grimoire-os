@@ -20,6 +20,27 @@ export interface ClassSpellcasting {
    * entry, such as every level of a homebrew class with no column.
    */
   preparedFormula?: string;
+  /** When the class may swap its prepared spells for others. */
+  preparationChange?: PreparationChange;
+  /** Present only for a class that records its spells in a spellbook. */
+  spellbook?: ClassSpellbook;
+}
+
+/**
+ * When a class may change its prepared spells: all of them after a long rest,
+ * one of them after a long rest, or one of them when it gains a level.
+ */
+export const PREPARATION_CHANGES = ['long-rest', 'long-rest-one', 'level-up'] as const;
+export type PreparationChange = (typeof PREPARATION_CHANGES)[number];
+
+/** Spellbook rules for a class that keeps one. */
+export interface ClassSpellbook {
+  /** Spells in the book at character level 1. */
+  initial: number;
+  /** Spells added to the book each time the character gains a level. */
+  perLevel: number;
+  /** Whether the class can cast a ritual spell from the book without preparing it. */
+  ritualCasting: boolean;
 }
 
 /** How a class behaves when multiclassed into (SRD "Multiclassing" table). */

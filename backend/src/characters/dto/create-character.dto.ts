@@ -20,6 +20,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ABILITY_NAMES,
   ARMOR_TYPES,
+  BOOK_SOURCES,
   CONDITIONS,
   DIE_TYPES,
   MAX_ARMOR_CLASS,
@@ -38,6 +39,7 @@ import {
 import type {
   AbilityScores,
   AttunedItem,
+  BookSource,
   CharacterClass,
   CharacterFeat,
   CharacterResource,
@@ -60,6 +62,7 @@ import {
   IsCatalogArray,
   IsOptionalStringArray,
 } from '../../common/validators/optional-array.decorators';
+import { IsOptionalNotNull } from '../../common/validators/is-optional-not-null.decorator';
 import { IsStrictBoolean } from '../../common/validators/is-strict-boolean.decorator';
 import { IsLteSibling } from '../../common/validators/is-lte-sibling.decorator';
 import { IsNonBlankString } from '../../common/validators/non-blank-string.decorator';
@@ -545,6 +548,28 @@ class SpellEntryDto implements SpellEntry {
   @IsOptional()
   @IsUUID()
   spellId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Granted by a feature and never counted against the prepared limit',
+  })
+  @IsOptionalNotNull()
+  @IsStrictBoolean()
+  alwaysPrepared?: boolean;
+
+  @ApiPropertyOptional({ enum: BOOK_SOURCES, description: 'How the spell entered a spellbook' })
+  @IsOptionalNotNull()
+  @IsIn(BOOK_SOURCES)
+  bookSource?: BookSource;
+
+  @ApiPropertyOptional({
+    example: 3,
+    description: "The character's level in the class when the spell was gained",
+  })
+  @IsOptionalNotNull()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  gainedAtLevel?: number;
 }
 
 class AttunedItemDto implements AttunedItem {

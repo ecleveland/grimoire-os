@@ -106,12 +106,14 @@ export interface SpellCategorySummary {
 }
 
 /**
- * Surface a character's spell budget on the live sheet (VEG-405): how many
- * cantrips and leveled spells they hold versus what their class allows. Cantrips
- * count by their level-0 entries; leveled spells count by *prepared* entries for
- * prepared casters (Cleric/Druid/Paladin/Wizard) and by the full known list for
- * known casters (Bard/Ranger/Sorcerer/Warlock), matching how each class's budget
- * is defined. `over` is advisory only — nothing here blocks the player.
+ * Surface a character's spell budget on the live sheet: how many cantrips and
+ * leveled spells they hold versus what their class allows. Cantrips count by
+ * their level-0 entries. Leveled spells count by *prepared* entries for a class
+ * with a prepared column or formula (Cleric/Druid/Paladin/Wizard) and by every leveled
+ * entry for a class with a `spellsKnown` table (Bard/Ranger/Sorcerer/Warlock).
+ * An entry marked `alwaysPrepared` is left out of both counts, whatever the
+ * class. `over` compares the counts after that exclusion and is advisory only;
+ * nothing here blocks the player.
  */
 export function spellPreparationSummary(
   sc: ClassSpellcasting,
@@ -122,11 +124,12 @@ export function spellPreparationSummary(
   cantrips: SpellCategorySummary;
   leveled: SpellCategorySummary & { mode: SpellMode };
 } {
+  const counted = spells.filter(s => !s.alwaysPrepared);
   const cantripsAllowed = cantripCount(sc, level);
-  const cantripsHeld = spells.filter(s => s.level === 0).length;
+  const cantripsHeld = counted.filter(s => s.level === 0).length;
 
   const leveled = leveledSpellAllowance(sc, level, abilityMod);
-  const leveledHeld = spells.filter(
+  const leveledHeld = counted.filter(
     s => s.level > 0 && (leveled.mode === 'prepared' ? s.prepared : true)
   ).length;
 
