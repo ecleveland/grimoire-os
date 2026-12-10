@@ -107,6 +107,25 @@ describe('SpellcastingSection', () => {
       expect(screen.queryByTestId('prep-over-warning')).toBeNull();
     });
 
+    it('reads the prepared allowance from a Prepared Spells column (VEG-626)', () => {
+      mockUseApiQuery.mockReturnValue({
+        data: [
+          {
+            id: 'wizard',
+            name: 'Wizard',
+            spellcasting: {
+              ability: 'Intelligence',
+              cantripsKnown: { 5: 4 },
+              preparedSpells: { 5: 9 },
+            },
+          },
+        ],
+      });
+      render(<SpellcastingSection character={baseCharacter} />);
+      // L5 wizard, column value 9; 3 prepared leveled spells held.
+      expect(screen.getByTestId('leveled-summary')).toHaveTextContent('Prepared 3 / 9');
+    });
+
     // VEG-524. The allowance comes off the resolved class row, so a
     // duplicate-named homebrew class shadowing the SRD one silently reported a
     // different prepared budget. Both orderings, because with one of them a

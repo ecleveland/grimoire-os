@@ -61,6 +61,11 @@ export class ClassSpellcastingDto {
   @IsLevelKeyedMap('levelCount')
   spellsKnown?: Record<number, number>;
 
+  @ApiPropertyOptional({ example: { 1: 4 } })
+  @IsOptionalNotNull()
+  @IsLevelKeyedMap('levelCount')
+  preparedSpells?: Record<number, number>;
+
   @ApiPropertyOptional({ example: 'Wisdom modifier + half your level' })
   @IsOptionalNotNull()
   @IsString()

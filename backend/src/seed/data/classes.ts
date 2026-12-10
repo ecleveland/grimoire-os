@@ -224,6 +224,82 @@ const WARLOCK_SPELLS_KNOWN: Record<number, number> = {
   20: 15,
 };
 
+// ── Prepared Spells Progression Tables ────────────────────────────────
+// Keyed by character level → spell count. Each is the "Prepared Spells" column
+// of the class's SRD 5.2.1 features table, for the classes that prepare spells.
+
+/** Cleric and Druid prepared spells */
+const CLERIC_DRUID_PREPARED_SPELLS: Record<number, number> = {
+  1: 4,
+  2: 5,
+  3: 6,
+  4: 7,
+  5: 9,
+  6: 10,
+  7: 11,
+  8: 12,
+  9: 14,
+  10: 15,
+  11: 16,
+  12: 16,
+  13: 17,
+  14: 17,
+  15: 18,
+  16: 18,
+  17: 19,
+  18: 20,
+  19: 21,
+  20: 22,
+};
+
+/** Paladin prepared spells, from level 1 */
+const PALADIN_PREPARED_SPELLS: Record<number, number> = {
+  1: 2,
+  2: 3,
+  3: 4,
+  4: 5,
+  5: 6,
+  6: 6,
+  7: 7,
+  8: 7,
+  9: 9,
+  10: 9,
+  11: 10,
+  12: 10,
+  13: 11,
+  14: 11,
+  15: 12,
+  16: 12,
+  17: 14,
+  18: 14,
+  19: 15,
+  20: 15,
+};
+
+/** Wizard prepared spells */
+const WIZARD_PREPARED_SPELLS: Record<number, number> = {
+  1: 4,
+  2: 5,
+  3: 6,
+  4: 7,
+  5: 9,
+  6: 10,
+  7: 11,
+  8: 12,
+  9: 14,
+  10: 15,
+  11: 16,
+  12: 16,
+  13: 17,
+  14: 18,
+  15: 19,
+  16: 21,
+  17: 22,
+  18: 23,
+  19: 24,
+  20: 25,
+};
+
 /** Warlock Pact Magic progression — slots + slot level per character level */
 const PACT_MAGIC_SLOTS: Record<number, { slots: number; slotLevel: number }> = {
   1: { slots: 1, slotLevel: 1 },
@@ -381,7 +457,7 @@ export const srdClasses = [
       ability: 'Wisdom',
       spellSlotProgression: FULL_CASTER_SLOTS,
       cantripsKnown: CANTRIPS_3_4_5,
-      preparedFormula: 'level + wisdom modifier',
+      preparedSpells: CLERIC_DRUID_PREPARED_SPELLS,
     },
     equipmentChoices: {
       choices: [
@@ -459,7 +535,7 @@ export const srdClasses = [
       ability: 'Wisdom',
       spellSlotProgression: FULL_CASTER_SLOTS,
       cantripsKnown: CANTRIPS_2_3_4,
-      preparedFormula: 'level + wisdom modifier',
+      preparedSpells: CLERIC_DRUID_PREPARED_SPELLS,
     },
     equipmentChoices: {
       choices: [
@@ -599,7 +675,7 @@ export const srdClasses = [
     spellcasting: {
       ability: 'Charisma',
       spellSlotProgression: HALF_CASTER_SLOTS,
-      preparedFormula: 'level / 2 + charisma modifier',
+      preparedSpells: PALADIN_PREPARED_SPELLS,
     },
     equipmentChoices: {
       choices: [
@@ -873,7 +949,7 @@ export const srdClasses = [
       ability: 'Intelligence',
       spellSlotProgression: FULL_CASTER_SLOTS,
       cantripsKnown: CANTRIPS_3_4_5,
-      preparedFormula: 'level + intelligence modifier',
+      preparedSpells: WIZARD_PREPARED_SPELLS,
     },
     equipmentChoices: {
       choices: [

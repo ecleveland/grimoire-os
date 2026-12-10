@@ -13,7 +13,12 @@ export interface ClassSpellcasting {
   cantripsKnown?: Record<number, number>;
   /** Spells known at each character level (Bard, Ranger, Sorcerer, Warlock) */
   spellsKnown?: Record<number, number>;
-  /** Formula for prepared spell count (Cleric, Druid, Paladin, Wizard) */
+  /** Prepared spell count at each character level (Cleric, Druid, Paladin, Wizard) */
+  preparedSpells?: Record<number, number>;
+  /**
+   * Prepared spell count formula. The fallback for any level with no `preparedSpells`
+   * entry, such as every level of a homebrew class with no column.
+   */
   preparedFormula?: string;
 }
 

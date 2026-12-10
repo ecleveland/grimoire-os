@@ -213,7 +213,7 @@ test.describe('guided character builder — class selection', () => {
 
     await expect(page.getByRole('heading', { name: /spells/i })).toBeVisible();
 
-    // Wizard at level 1 with default INT (10): 3 cantrips, 1 prepared spell.
+    // Wizard at level 1: 3 cantrips, 4 prepared spells.
     const cantrips = page.getByRole('group', { name: /cantrips/i });
     const cantripBoxes = cantrips.getByRole('checkbox');
     await cantripBoxes.nth(0).check();
@@ -221,7 +221,11 @@ test.describe('guided character builder — class selection', () => {
     await cantripBoxes.nth(2).check();
 
     const prepared = page.getByRole('group', { name: /prepared spells/i });
-    await prepared.getByRole('checkbox').first().check();
+    const preparedBoxes = prepared.getByRole('checkbox');
+    await preparedBoxes.nth(0).check();
+    await preparedBoxes.nth(1).check();
+    await preparedBoxes.nth(2).check();
+    await preparedBoxes.nth(3).check();
 
     await next.click();
     await expect(page.getByRole('heading', { name: /review/i })).toBeVisible();

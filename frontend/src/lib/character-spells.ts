@@ -69,12 +69,15 @@ function castsAtLevel(sc: ClassSpellcasting, level: number): boolean {
 
 /**
  * Leveled-spell allowance at `level`. Known casters (Bard/Ranger/Sorcerer/
- * Warlock) read the spells-known table verbatim; prepared casters (Cleric/Druid/
- * Paladin/Wizard) evaluate `preparedFormula` (`level [/ 2] + <ability> modifier`)
- * with the spellcasting-ability `abilityMod`, clamped to a minimum of 1 — but only
- * once the class actually casts. A class with no slots yet at this level (a
- * homebrew half-caster that starts casting at level 2) prepares 0, since the
- * min-1 clamp must not invent spells for a class that can't cast at this level.
+ * Warlock) read the spells-known table verbatim. A class with a `preparedSpells`
+ * column or a `preparedFormula` is a prepared caster (Cleric/Druid/Paladin/
+ * Wizard, or a homebrew class). The column is read per level, verbatim, with no
+ * ability modifier and no minimum. The formula covers a level the column leaves
+ * out: it evaluates `level [/ 2] + <ability> modifier` with the
+ * spellcasting-ability `abilityMod`, clamped to a minimum of 1. A level that
+ * neither covers prepares 0. A prepared caster with no slots yet at this level
+ * (a homebrew half-caster that starts casting at level 2) prepares 0, so the
+ * min-1 clamp cannot invent spells for a class that can't cast yet.
  */
 export function leveledSpellAllowance(
   sc: ClassSpellcasting,
@@ -84,8 +87,11 @@ export function leveledSpellAllowance(
   if (sc.spellsKnown) {
     return { count: sc.spellsKnown[level] ?? 0, mode: 'known' };
   }
-  if (sc.preparedFormula) {
+  if (sc.preparedSpells || sc.preparedFormula) {
     if (!castsAtLevel(sc, level)) return { count: 0, mode: 'prepared' };
+    const fromColumn = sc.preparedSpells?.[level];
+    if (fromColumn !== undefined) return { count: fromColumn, mode: 'prepared' };
+    if (!sc.preparedFormula) return { count: 0, mode: 'prepared' };
     const levelTerm = /level\s*\/\s*2/i.test(sc.preparedFormula) ? Math.floor(level / 2) : level;
     return { count: Math.max(1, levelTerm + abilityMod), mode: 'prepared' };
   }
