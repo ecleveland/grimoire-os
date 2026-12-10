@@ -577,6 +577,18 @@ describe('CreateCharacterDto — 2024 sheet fields', () => {
       expect(keys).toContain(constraint);
       expect(keys).not.toContain('whitelistValidation');
     });
+
+    // The shared SpellEntry has no null on these fields, so null must fail the
+    // field's own rule rather than be stored in the spells column.
+    it.each([
+      ['alwaysPrepared', 'isBoolean'],
+      ['bookSource', 'isIn'],
+      ['gainedAtLevel', 'isInt'],
+    ])('rejects a null %s (VEG-707)', async (field, constraint) => {
+      const keys = await entryFieldConstraints({ level: 1, name: 'X', [field]: null }, field);
+      expect(keys).toContain(constraint);
+      expect(keys).not.toContain('whitelistValidation');
+    });
   });
 
   describe('attunedItems', () => {
