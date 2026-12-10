@@ -327,6 +327,9 @@ const PACT_MAGIC_SLOTS: Record<number, { slots: number; slotLevel: number }> = {
 // ── Equipment Helpers ──────────────────────────────────────────────────
 const item = (name: string, quantity = 1) => ({ name, quantity });
 
+// The array is untyped, so a string literal widens to `string`. Each
+// `preparationChange` carries `as const` to keep its literal type, which is what
+// lets a seeded `spellcasting` block pass where `ClassSpellcasting` is expected.
 export const srdClasses = [
   {
     name: 'Barbarian',
@@ -408,6 +411,7 @@ export const srdClasses = [
       spellSlotProgression: FULL_CASTER_SLOTS,
       cantripsKnown: CANTRIPS_2_3_4,
       spellsKnown: BARD_SPELLS_KNOWN,
+      preparationChange: 'level-up' as const,
     },
     equipmentChoices: {
       choices: [
@@ -458,6 +462,7 @@ export const srdClasses = [
       spellSlotProgression: FULL_CASTER_SLOTS,
       cantripsKnown: CANTRIPS_3_4_5,
       preparedSpells: CLERIC_DRUID_PREPARED_SPELLS,
+      preparationChange: 'long-rest' as const,
     },
     equipmentChoices: {
       choices: [
@@ -536,6 +541,7 @@ export const srdClasses = [
       spellSlotProgression: FULL_CASTER_SLOTS,
       cantripsKnown: CANTRIPS_2_3_4,
       preparedSpells: CLERIC_DRUID_PREPARED_SPELLS,
+      preparationChange: 'long-rest' as const,
     },
     equipmentChoices: {
       choices: [
@@ -676,6 +682,7 @@ export const srdClasses = [
       ability: 'Charisma',
       spellSlotProgression: HALF_CASTER_SLOTS,
       preparedSpells: PALADIN_PREPARED_SPELLS,
+      preparationChange: 'long-rest-one' as const,
     },
     equipmentChoices: {
       choices: [
@@ -738,6 +745,7 @@ export const srdClasses = [
       ability: 'Wisdom',
       spellSlotProgression: HALF_CASTER_SLOTS,
       spellsKnown: RANGER_SPELLS_KNOWN,
+      preparationChange: 'long-rest-one' as const,
     },
     equipmentChoices: {
       choices: [
@@ -851,6 +859,7 @@ export const srdClasses = [
       spellSlotProgression: FULL_CASTER_SLOTS,
       cantripsKnown: CANTRIPS_4_5_6,
       spellsKnown: SORCERER_SPELLS_KNOWN,
+      preparationChange: 'level-up' as const,
     },
     equipmentChoices: {
       choices: [
@@ -905,6 +914,7 @@ export const srdClasses = [
       pactSlotProgression: PACT_MAGIC_SLOTS,
       cantripsKnown: CANTRIPS_2_3_4,
       spellsKnown: WARLOCK_SPELLS_KNOWN,
+      preparationChange: 'level-up' as const,
     },
     equipmentChoices: {
       choices: [
@@ -950,6 +960,8 @@ export const srdClasses = [
       spellSlotProgression: FULL_CASTER_SLOTS,
       cantripsKnown: CANTRIPS_3_4_5,
       preparedSpells: WIZARD_PREPARED_SPELLS,
+      preparationChange: 'long-rest' as const,
+      spellbook: { initial: 6, perLevel: 2, ritualCasting: true },
     },
     equipmentChoices: {
       choices: [

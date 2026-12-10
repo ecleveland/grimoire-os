@@ -509,6 +509,74 @@ describe('CreateCharacterDto — 2024 sheet fields', () => {
       const errors = await validate(dto);
       expect(errors.find(e => e.property === 'spells')).toBeDefined();
     });
+
+    // The constraint names on the entry's own field. Under VALIDATOR_STRICTNESS
+    // an undeclared field fails as `whitelistValidation`, so checking the name
+    // is what proves the field is declared and its own rule rejected the value.
+    async function entryFieldConstraints(entry: Record<string, unknown>, field: string) {
+      const errors = await validate(toDto({ ...baseDto, spells: [entry] }), VALIDATOR_STRICTNESS);
+      const spells = errors.find(e => e.property === 'spells');
+      const fieldError = spells?.children?.[0]?.children?.find(e => e.property === field);
+      return Object.keys(fieldError?.constraints ?? {});
+    }
+
+    it('accepts alwaysPrepared, bookSource and gainedAtLevel together (VEG-707)', async () => {
+      const dto = toDto({
+        ...baseDto,
+        spells: [
+          {
+            level: 1,
+            name: 'Detect Magic',
+            alwaysPrepared: true,
+            bookSource: 'scribed',
+            gainedAtLevel: 3,
+          },
+        ],
+      });
+      const errors = await validate(dto, VALIDATOR_STRICTNESS);
+      expect(errors).toHaveLength(0);
+    });
+
+    it.each(['level-up', 'scribed'])('accepts the bookSource %s (VEG-707)', async bookSource => {
+      const dto = toDto({ ...baseDto, spells: [{ level: 1, name: 'X', bookSource }] });
+      expect(await validate(dto, VALIDATOR_STRICTNESS)).toHaveLength(0);
+    });
+
+    it.each([1, 20])('accepts the boundary gainedAtLevel %s (VEG-707)', async gainedAtLevel => {
+      const dto = toDto({ ...baseDto, spells: [{ level: 1, name: 'X', gainedAtLevel }] });
+      expect(await validate(dto, VALIDATOR_STRICTNESS)).toHaveLength(0);
+    });
+
+    it('rejects a non-boolean alwaysPrepared (VEG-707)', async () => {
+      const keys = await entryFieldConstraints(
+        { level: 1, name: 'X', alwaysPrepared: 'yes' },
+        'alwaysPrepared'
+      );
+      expect(keys).toContain('isBoolean');
+      expect(keys).not.toContain('whitelistValidation');
+    });
+
+    it('rejects an unknown bookSource (VEG-707)', async () => {
+      const keys = await entryFieldConstraints(
+        { level: 1, name: 'X', bookSource: 'found' },
+        'bookSource'
+      );
+      expect(keys).toContain('isIn');
+      expect(keys).not.toContain('whitelistValidation');
+    });
+
+    it.each([
+      [0, 'min'],
+      [21, 'max'],
+      [2.5, 'isInt'],
+    ])('rejects the gainedAtLevel %s (VEG-707)', async (gainedAtLevel, constraint) => {
+      const keys = await entryFieldConstraints(
+        { level: 1, name: 'X', gainedAtLevel },
+        'gainedAtLevel'
+      );
+      expect(keys).toContain(constraint);
+      expect(keys).not.toContain('whitelistValidation');
+    });
   });
 
   describe('attunedItems', () => {

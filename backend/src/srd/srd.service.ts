@@ -305,7 +305,14 @@ export class SrdService {
         }
       : { ...visible };
     if (dto.class) where.classes = { has: dto.class };
-    if (dto.level !== undefined) where.level = dto.level;
+    // `maxLevel` is an inclusive upper bound. It joins `level` in one filter
+    // object when both are sent, so neither replaces the other.
+    if (dto.maxLevel !== undefined) {
+      where.level =
+        dto.level !== undefined ? { equals: dto.level, lte: dto.maxLevel } : { lte: dto.maxLevel };
+    } else if (dto.level !== undefined) {
+      where.level = dto.level;
+    }
     if (dto.school) where.school = dto.school;
 
     const [data, total] = await Promise.all([
@@ -334,6 +341,7 @@ export class SrdService {
     ];
     if (dto.class) conds.push(Prisma.sql`${dto.class} = ANY("classes")`);
     if (dto.level !== undefined) conds.push(Prisma.sql`"level" = ${dto.level}`);
+    if (dto.maxLevel !== undefined) conds.push(Prisma.sql`"level" <= ${dto.maxLevel}`);
     if (dto.school) conds.push(Prisma.sql`"school" = ${dto.school}`);
     const whereSql = joinWhere(conds);
     const score = buildFuzzyScoreSql(q);

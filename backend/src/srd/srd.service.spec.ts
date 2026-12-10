@@ -182,6 +182,78 @@ describe('SrdService', () => {
       });
     });
 
+    describe('maxLevel (VEG-707)', () => {
+      const whereOf = () =>
+        (prisma.spell.findMany.mock.calls[0]?.[0] as { where: Record<string, unknown> }).where;
+
+      beforeEach(() => {
+        prisma.spell.findMany.mockResolvedValue([]);
+        prisma.spell.count.mockResolvedValue(0);
+      });
+
+      it('bounds the level from above when maxLevel is sent alone', async () => {
+        await service.searchSpells({ maxLevel: 3 });
+
+        expect(whereOf()).toEqual({ ...GLOBAL_WHERE, level: { lte: 3 } });
+        expect(prisma.spell.count).toHaveBeenCalledWith({
+          where: { ...GLOBAL_WHERE, level: { lte: 3 } },
+        });
+      });
+
+      it('combines maxLevel with the class filter', async () => {
+        await service.searchSpells({ class: 'Wizard', maxLevel: 1 });
+
+        expect(whereOf()).toEqual({
+          ...GLOBAL_WHERE,
+          classes: { has: 'Wizard' },
+          level: { lte: 1 },
+        });
+      });
+
+      it('applies both level and maxLevel when both are sent', async () => {
+        await service.searchSpells({ level: 2, maxLevel: 3 });
+
+        expect(whereOf()).toEqual({ ...GLOBAL_WHERE, level: { equals: 2, lte: 3 } });
+      });
+
+      it('applies maxLevel 0 instead of dropping it as falsy', async () => {
+        await service.searchSpells({ maxLevel: 0 });
+
+        expect(whereOf()).toEqual({ ...GLOBAL_WHERE, level: { lte: 0 } });
+      });
+
+      it('leaves level as a bare equality when maxLevel is absent', async () => {
+        await service.searchSpells({ level: 2 });
+
+        expect(whereOf()).toEqual({ ...GLOBAL_WHERE, level: 2 });
+      });
+
+      it('carries maxLevel into both fuzzy queries', async () => {
+        prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 0 }]);
+
+        await service.searchSpells({ q: 'fire', class: 'Wizard', maxLevel: 3 });
+
+        const { dataQuery, countQuery } = captureSql();
+        expect(dataQuery?.sql).toMatch(/"level"\s*<=/);
+        expect(countQuery?.sql).toMatch(/"level"\s*<=/);
+        expect(dataQuery?.values).toContain(3);
+        expect(countQuery?.values).toContain(3);
+        expect(countQuery?.values).toContain('Wizard');
+      });
+
+      // The data query's values already hold a 0 from OFFSET 0, so this reads
+      // the count query, which has no LIMIT or OFFSET.
+      it('carries maxLevel 0 into the fuzzy count query', async () => {
+        prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 0 }]);
+
+        await service.searchSpells({ q: 'fire', maxLevel: 0 });
+
+        const { countQuery } = captureSql();
+        expect(countQuery?.sql).toMatch(/"level"\s*<=/);
+        expect(countQuery?.values).toContain(0);
+      });
+    });
+
     it('adds school filter when school provided', async () => {
       prisma.spell.findMany.mockResolvedValue([]);
       prisma.spell.count.mockResolvedValue(0);

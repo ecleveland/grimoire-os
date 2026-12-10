@@ -20,6 +20,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ABILITY_NAMES,
   ARMOR_TYPES,
+  BOOK_SOURCES,
   CONDITIONS,
   DIE_TYPES,
   MAX_ARMOR_CLASS,
@@ -38,6 +39,7 @@ import {
 import type {
   AbilityScores,
   AttunedItem,
+  BookSource,
   CharacterClass,
   CharacterFeat,
   CharacterResource,
@@ -545,6 +547,28 @@ class SpellEntryDto implements SpellEntry {
   @IsOptional()
   @IsUUID()
   spellId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Granted by a feature and never counted against the prepared limit',
+  })
+  @IsOptional()
+  @IsStrictBoolean()
+  alwaysPrepared?: boolean;
+
+  @ApiPropertyOptional({ enum: BOOK_SOURCES, description: 'How the spell entered a spellbook' })
+  @IsOptional()
+  @IsIn(BOOK_SOURCES)
+  bookSource?: BookSource;
+
+  @ApiPropertyOptional({
+    example: 3,
+    description: "The character's level in the class when the spell was gained",
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  gainedAtLevel?: number;
 }
 
 class AttunedItemDto implements AttunedItem {
