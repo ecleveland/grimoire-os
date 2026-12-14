@@ -50,7 +50,23 @@ export interface SpellEntry {
   notes?: string;
   /** Optional link to the Spell catalog row (srd/shared/homebrew). */
   spellId?: string;
+  /**
+   * Always prepared, from a feature or subclass. Such an entry also carries
+   * `prepared: true` and never counts against the cantrip or prepared limits.
+   */
+  alwaysPrepared?: boolean;
+  /** How the spell entered a spellbook. */
+  bookSource?: BookSource;
+  /** The character's level in the class when the spell was gained. */
+  gainedAtLevel?: number;
 }
+
+/**
+ * How a spell entered a spellbook: one of the free spells a level grants, or
+ * copied in from a scroll or another book.
+ */
+export const BOOK_SOURCES = ['level-up', 'scribed'] as const;
+export type BookSource = (typeof BOOK_SOURCES)[number];
 
 /**
  * A magic item the character is attuned to (VEG-347). The 2024 sheet allows up

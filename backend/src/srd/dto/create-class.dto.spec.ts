@@ -194,6 +194,88 @@ describe('CreateClassDto (through the production ValidationPipe)', () => {
     await reject(validBody({ spellcasting: { ability: 'Wisdom', preparedSpells: null } }));
   });
 
+  // The pipe rejects an undeclared field with "property X should not exist".
+  // Each case here asserts a different message, so it fails until the field is
+  // declared and passes only when its own rule does the rejecting.
+  async function rejectedMessages(body: Record<string, unknown>): Promise<string[]> {
+    try {
+      await pipe.transform(body, createMeta);
+    } catch (error) {
+      const response = (error as { getResponse(): { message: string[] } }).getResponse();
+      return response.message;
+    }
+    throw new Error('expected the pipe to reject the body');
+  }
+
+  async function rejectsOnOwnRule(spellcasting: Record<string, unknown>) {
+    const messages = await rejectedMessages(validBody({ spellcasting }));
+    expect(messages.length).toBeGreaterThan(0);
+    expect(messages.join('\n')).not.toMatch(/should not exist/);
+  }
+
+  const WIZARD_BOOK = { initial: 6, perLevel: 2, ritualCasting: true };
+
+  it.each(['long-rest', 'long-rest-one', 'level-up'])(
+    'accepts the preparationChange %s (VEG-707)',
+    async preparationChange => {
+      await accept(validBody({ spellcasting: { ability: 'Wisdom', preparationChange } }));
+    }
+  );
+
+  it('accepts a full spellbook (VEG-707)', async () => {
+    await expect(
+      pipe.transform(
+        validBody({ spellcasting: { ability: 'Intelligence', spellbook: WIZARD_BOOK } }),
+        createMeta
+      )
+    ).resolves.toEqual(
+      expect.objectContaining({ spellcasting: expect.objectContaining({ spellbook: WIZARD_BOOK }) })
+    );
+  });
+
+  it('rejects an unknown preparationChange (VEG-707)', async () => {
+    await rejectsOnOwnRule({ ability: 'Wisdom', preparationChange: 'short-rest' });
+  });
+
+  it.each(['preparationChange', 'spellbook'])('rejects a null %s (VEG-707)', async field => {
+    await rejectsOnOwnRule({ ability: 'Wisdom', [field]: null });
+  });
+
+  it.each(['initial', 'perLevel', 'ritualCasting'])(
+    'rejects a spellbook missing %s (VEG-707)',
+    async key => {
+      const { [key]: _dropped, ...rest } = WIZARD_BOOK as Record<string, unknown>;
+      await rejectsOnOwnRule({ ability: 'Intelligence', spellbook: rest });
+    }
+  );
+
+  it('rejects a spellbook with an extra key (VEG-707)', async () => {
+    const messages = await rejectedMessages(
+      validBody({
+        spellcasting: { ability: 'Intelligence', spellbook: { ...WIZARD_BOOK, cantrips: 3 } },
+      })
+    );
+    expect(messages.join('\n')).toMatch(/spellbook\.property cantrips should not exist/);
+  });
+
+  it("rejects a spellbook ritualCasting of 'true' (VEG-707)", async () => {
+    await rejectsOnOwnRule({
+      ability: 'Intelligence',
+      spellbook: { ...WIZARD_BOOK, ritualCasting: 'true' },
+    });
+  });
+
+  it.each([-1, 100, 2.5])('rejects a spellbook initial of %s (VEG-707)', async initial => {
+    await rejectsOnOwnRule({ ability: 'Intelligence', spellbook: { ...WIZARD_BOOK, initial } });
+  });
+
+  it.each([['6 spells'], [[6, 2, true]]])(
+    'rejects a non-object spellbook %j (VEG-707)',
+    async spellbook => {
+      await rejectsOnOwnRule({ ability: 'Intelligence', spellbook });
+    }
+  );
+
   // ── equipmentChoices ──────────────────────────────────
 
   it('rejects an equipment choice missing its `choose` count', async () => {

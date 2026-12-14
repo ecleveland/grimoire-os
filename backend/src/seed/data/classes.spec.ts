@@ -299,6 +299,42 @@ describe('SRD class seed data — spells known / prepared formula', () => {
     });
   });
 
+  describe('preparation change and spellbook (VEG-707)', () => {
+    it.each([
+      ['Cleric', 'long-rest'],
+      ['Druid', 'long-rest'],
+      ['Wizard', 'long-rest'],
+      ['Paladin', 'long-rest-one'],
+      ['Ranger', 'long-rest-one'],
+      ['Bard', 'level-up'],
+      ['Sorcerer', 'level-up'],
+      ['Warlock', 'level-up'],
+    ])('%s changes prepared spells on %s', (name, preparationChange) => {
+      expect(getClass(name).spellcasting?.preparationChange).toBe(preparationChange);
+    });
+
+    it('Wizard keeps a spellbook of 6 plus 2 per level with ritual casting', () => {
+      expect(getClass('Wizard').spellcasting?.spellbook).toEqual({
+        initial: 6,
+        perLevel: 2,
+        ritualCasting: true,
+      });
+    });
+
+    it.each(['Bard', 'Cleric', 'Druid', 'Paladin', 'Ranger', 'Sorcerer', 'Warlock'])(
+      '%s has no spellbook',
+      name => {
+        expect(getClass(name).spellcasting).toBeDefined();
+        expect(getClass(name).spellcasting?.spellbook).toBeUndefined();
+      }
+    );
+
+    it.each(NON_CASTERS)('%s has neither preparationChange nor spellbook', name => {
+      expect(getClass(name).spellcasting?.preparationChange).toBeUndefined();
+      expect(getClass(name).spellcasting?.spellbook).toBeUndefined();
+    });
+  });
+
   describe('non-casters', () => {
     it.each(NON_CASTERS)('%s should not have spellsKnown or preparedFormula', name => {
       const cls = getClass(name);

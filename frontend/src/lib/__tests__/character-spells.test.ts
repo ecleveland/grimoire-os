@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import type { SpellEntry, SrdSpell } from '@/lib/types';
+import type { ClassSpellcasting, SpellEntry, SrdSpell } from '@/lib/types';
 import {
   addSpellEntry,
   removeSpellEntryAt,
+  spellPreparationSummary,
   togglePreparedAt,
   toSpellEntry,
 } from '../character-spells';
@@ -85,5 +86,68 @@ describe('togglePreparedAt', () => {
   it('does not mutate the original', () => {
     togglePreparedAt(spells, 1);
     expect(spells[1].prepared).toBe(true);
+  });
+});
+
+describe('spellPreparationSummary with always-prepared entries (VEG-707)', () => {
+  // Each list holds exactly the allowance of counted spells plus one
+  // always-prepared cantrip and one always-prepared leveled spell. Counting
+  // either would push its category over the limit. The leveled one also has
+  // `prepared: true`, as every always-prepared entry does, so the prepared-mode
+  // filter alone does not drop it.
+  const alwaysCantrip: SpellEntry = {
+    level: 0,
+    name: 'Thaumaturgy',
+    prepared: true,
+    alwaysPrepared: true,
+  };
+  const alwaysLeveled: SpellEntry = {
+    level: 1,
+    name: 'Bane',
+    prepared: true,
+    alwaysPrepared: true,
+  };
+
+  it('leaves always-prepared entries out of both counts for a prepared-column class', () => {
+    const cleric: ClassSpellcasting = {
+      ability: 'Wisdom',
+      cantripsKnown: { 1: 2 },
+      preparedSpells: { 1: 2 },
+    };
+    const list: SpellEntry[] = [
+      { level: 0, name: 'Guidance' },
+      { level: 0, name: 'Light' },
+      alwaysCantrip,
+      { level: 1, name: 'Bless', prepared: true },
+      { level: 1, name: 'Cure Wounds', prepared: true },
+      { level: 1, name: 'Healing Word', prepared: false },
+      alwaysLeveled,
+    ];
+
+    expect(spellPreparationSummary(cleric, 1, 3, list)).toEqual({
+      cantrips: { count: 2, allowed: 2, over: false },
+      leveled: { count: 2, allowed: 2, mode: 'prepared', over: false },
+    });
+  });
+
+  it('leaves always-prepared entries out of both counts for a spellsKnown class', () => {
+    const sorcerer: ClassSpellcasting = {
+      ability: 'Charisma',
+      cantripsKnown: { 1: 2 },
+      spellsKnown: { 1: 2 },
+    };
+    const list: SpellEntry[] = [
+      { level: 0, name: 'Fire Bolt' },
+      { level: 0, name: 'Mage Hand' },
+      alwaysCantrip,
+      { level: 1, name: 'Burning Hands', prepared: true },
+      { level: 1, name: 'Shield', prepared: false },
+      alwaysLeveled,
+    ];
+
+    expect(spellPreparationSummary(sorcerer, 1, 0, list)).toEqual({
+      cantrips: { count: 2, allowed: 2, over: false },
+      leveled: { count: 2, allowed: 2, mode: 'known', over: false },
+    });
   });
 });

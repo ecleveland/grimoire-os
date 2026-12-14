@@ -172,8 +172,7 @@ export default function SpellsStep({ value, onChange, onValidChange }: WizardSte
       // else: at the cap and not already picked — ignore.
     };
 
-  const leveledLabel =
-    leveled.mode === 'prepared' ? 'Prepared spells (level 1)' : 'Spells known (level 1)';
+  const leveledLabel = 'Prepared spells (level 1)';
   const nothingToPick = cantripAllowed === 0 && leveled.count === 0;
   const loadFailed = classesQuery.isError || cantripsQuery.isError || leveledQuery.isError;
 

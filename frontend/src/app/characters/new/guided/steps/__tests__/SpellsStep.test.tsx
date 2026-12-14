@@ -239,11 +239,11 @@ describe('SpellsStep — spell selection', () => {
     expect(screen.getByRole('checkbox', { name: 'Prestidigitation' })).toBeEnabled();
   });
 
-  it('uses the "spells known" label and count for a known caster', async () => {
+  it('uses the "Prepared spells" heading and the spellsKnown count for a spellsKnown class (VEG-707)', async () => {
     routeApiFetch([SORCERER]);
     renderStep({ class: 'Sorcerer', spellcastingAbility: 'Charisma', level: 1 });
-    expect(await screen.findByText(/spells known/i)).toBeInTheDocument();
-    expect(screen.queryByText(/prepared spells/i)).toBeNull();
+    expect(await screen.findByText('Prepared spells (level 1)')).toBeInTheDocument();
+    expect(screen.queryByText(/spells known/i)).toBeNull();
     expect(screen.getByText(/0 of 4 chosen/i)).toBeInTheDocument(); // 4 cantrips
     expect(screen.getByText(/0 of 2 chosen/i)).toBeInTheDocument(); // 2 known
   });

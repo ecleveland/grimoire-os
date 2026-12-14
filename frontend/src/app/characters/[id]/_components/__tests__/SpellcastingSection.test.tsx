@@ -228,24 +228,37 @@ describe('SpellcastingSection', () => {
       expect(screen.getByTestId('prep-over-warning')).toBeInTheDocument();
     });
 
-    it('labels the budget "Known" for known casters', () => {
-      mockUseApiQuery.mockReturnValue({
-        data: [
-          {
-            id: 'sorcerer',
-            name: 'Sorcerer',
-            spellcasting: {
-              ability: 'Charisma',
-              cantripsKnown: { 5: 5 },
-              spellsKnown: { 5: 6 },
-            },
-          },
-        ],
-      });
-      const sorcerer = { ...baseCharacter, class: 'Sorcerer', spellcastingAbility: 'Charisma' };
+    const SORCERER_CLASS = {
+      id: 'sorcerer',
+      name: 'Sorcerer',
+      spellcasting: {
+        ability: 'Charisma',
+        cantripsKnown: { 5: 5 },
+        spellsKnown: { 5: 6 },
+      },
+    };
+    const sorcerer = { ...baseCharacter, class: 'Sorcerer', spellcastingAbility: 'Charisma' };
+
+    it('labels the budget "Prepared" for a spellsKnown class (VEG-707)', () => {
+      mockUseApiQuery.mockReturnValue({ data: [SORCERER_CLASS] });
       render(<SpellcastingSection character={sorcerer} />);
       // Leveled spells listed (level>0) = Magic Missile, Shield, Detect Magic, Fireball = 4.
-      expect(screen.getByTestId('leveled-summary')).toHaveTextContent('Known 4 / 6');
+      expect(screen.getByTestId('leveled-summary')).toHaveTextContent('Prepared 4 / 6');
+    });
+
+    it('leaves always-prepared entries out of the shown counts (VEG-707)', () => {
+      mockUseApiQuery.mockReturnValue({ data: [SORCERER_CLASS] });
+      const withGranted = {
+        ...sorcerer,
+        spells: [
+          ...(sorcerer.spells ?? []),
+          { level: 0, name: 'Thaumaturgy', prepared: true, alwaysPrepared: true },
+          { level: 2, name: 'Misty Step', prepared: true, alwaysPrepared: true },
+        ],
+      };
+      render(<SpellcastingSection character={withGranted} />);
+      expect(screen.getByTestId('cantrip-summary')).toHaveTextContent('Cantrips 2 / 5');
+      expect(screen.getByTestId('leveled-summary')).toHaveTextContent('Prepared 4 / 6');
     });
 
     it('does not render the indicator when class spellcasting data is unavailable', () => {

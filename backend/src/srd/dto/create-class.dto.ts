@@ -20,9 +20,11 @@ import {
   ABILITY_NAMES,
   CASTER_TYPES,
   DIE_TYPES,
+  PREPARATION_CHANGES,
   SKILL_NAMES,
   classFeatureIdentity,
 } from '@grimoire-os/shared';
+import type { PreparationChange } from '@grimoire-os/shared';
 import { IsEachInCatalog } from '../../common/validators/is-each-in-catalog.decorator';
 import { IsOptionalNotNull } from '../../common/validators/is-optional-not-null.decorator';
 import { IsStrictBoolean } from '../../common/validators/is-strict-boolean.decorator';
@@ -30,6 +32,26 @@ import {
   IsLevelKeyedMap,
   MAX_CHARACTER_LEVEL,
 } from '../../common/validators/level-keyed-map.decorator';
+
+// Declared before ClassSpellcastingDto, because the `design:type` metadata on
+// its `spellbook` property reads this class when the decorator runs.
+export class ClassSpellbookDto {
+  @ApiProperty({ example: 6, description: 'Spells in the book at character level 1' })
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  initial!: number;
+
+  @ApiProperty({ example: 2, description: 'Spells added to the book at each level gained' })
+  @IsInt()
+  @Min(0)
+  @Max(99)
+  perLevel!: number;
+
+  @ApiProperty({ description: 'Can cast a ritual spell from the book without preparing it' })
+  @IsStrictBoolean()
+  ritualCasting!: boolean;
+}
 
 export class ClassSpellcastingDto {
   @ApiProperty({ example: 'Wisdom' })
@@ -71,6 +93,21 @@ export class ClassSpellcastingDto {
   @IsString()
   @MaxLength(200)
   preparedFormula?: string;
+
+  @ApiPropertyOptional({
+    enum: PREPARATION_CHANGES,
+    description: 'When the class may change its prepared spells',
+  })
+  @IsOptionalNotNull()
+  @IsIn(PREPARATION_CHANGES)
+  preparationChange?: PreparationChange;
+
+  @ApiPropertyOptional({ type: ClassSpellbookDto })
+  @IsOptionalNotNull()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ClassSpellbookDto)
+  spellbook?: ClassSpellbookDto;
 }
 
 export class EquipmentChoiceItemDto {
