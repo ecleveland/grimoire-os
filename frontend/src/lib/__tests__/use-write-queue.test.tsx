@@ -442,6 +442,40 @@ describe('useWriteQueue', () => {
       expect(send).toHaveBeenLastCalledWith(['y'], 5, ORDINARY);
     });
 
+    it('takes the saved version that arrived while dirty, so the next write does not conflict', async () => {
+      const { send, writes } = controlledSend();
+      const { result, rerender, props } = renderQueue({ send, version: 7 });
+
+      act(() => result.current.change(['b']));
+      rerender({ ...props, value: ['x'], version: 8 });
+      await advance(400);
+      expect(send).toHaveBeenCalledWith(['b'], 7, ORDINARY);
+      await act(async () => writes[0].reject(CONFLICT));
+
+      expect(result.current.value).toEqual(['x']);
+
+      // The reload returns the same v8 data, so the props never change again.
+      act(() => result.current.change(['y']));
+      await advance(400);
+      expect(send).toHaveBeenLastCalledWith(['y'], 8, ORDINARY);
+    });
+
+    it('keeps its own version on conflict when the saved version is older', async () => {
+      const { send, writes } = controlledSend();
+      const { result } = renderQueue({ send, version: 1 });
+
+      act(() => result.current.change(['b']));
+      await advance(400);
+      await act(async () => writes[0].resolve({ version: 3 }));
+      act(() => result.current.change(['c']));
+      await advance(400);
+      await act(async () => writes[1].reject(CONFLICT));
+      act(() => result.current.change(['d']));
+      await advance(400);
+
+      expect(send).toHaveBeenLastCalledWith(['d'], 3, ORDINARY);
+    });
+
     it('works without an onConflict callback', async () => {
       const { send, writes } = controlledSend();
       const { result } = renderQueue({ send, onConflict: undefined });
@@ -564,6 +598,19 @@ describe('useWriteQueue', () => {
       act(() => result.current.change(['b']));
       unmount();
 
+      expect(send).toHaveBeenCalledWith(['b'], 1, ORDINARY);
+    });
+
+    it('marks an unmount flush after pagehide as unloading', () => {
+      const { send } = controlledSend();
+      const { result, unmount } = renderQueue({ send });
+
+      act(() => {
+        window.dispatchEvent(new Event('pagehide'));
+      });
+      act(() => result.current.change(['b']));
+      unmount();
+
       expect(send).toHaveBeenCalledWith(['b'], 1, UNLOADING);
     });
 
@@ -599,7 +646,7 @@ describe('useWriteQueue', () => {
 
       expect(send).toHaveBeenCalledTimes(2);
       expect(send).toHaveBeenNthCalledWith(1, ['b'], 1, ORDINARY);
-      expect(send).toHaveBeenLastCalledWith(['c'], 2, UNLOADING);
+      expect(send).toHaveBeenLastCalledWith(['c'], 2, ORDINARY);
     });
 
     it('still calls onConflict for a conflict that lands after unmount', async () => {

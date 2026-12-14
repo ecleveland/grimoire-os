@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export type WriteQueueStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 export interface WriteContext {
-  /** True when the write starts while the page is hiding or after unmount. */
+  /** True when the write starts while the page is hiding. */
   unloading: boolean;
 }
 
@@ -61,6 +61,7 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
   const optionsRef = useRef(options);
   const copyRef = useRef(value);
   const savedValueRef = useRef(value);
+  const savedVersionRef = useRef(version);
   const versionRef = useRef(version);
   const dirtyRef = useRef(false);
   const inFlightRef = useRef(false);
@@ -113,7 +114,9 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
       const { send } = optionsRef.current;
       const sentValue = copyRef.current;
       const sentVersion = versionRef.current;
-      const context: WriteContext = { unloading: pageHiddenRef.current || !mountedRef.current };
+      // A fetch started after unmount still completes, so only a hiding page asks
+      // for an unload-safe write.
+      const context: WriteContext = { unloading: pageHiddenRef.current };
       // The executor runs `send` synchronously, so a throw becomes a rejection.
       new Promise<{ version: number }>(resolve =>
         resolve(send(sentValue, sentVersion, context))
@@ -135,6 +138,10 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
             dirtyRef.current = false;
             clearTimer();
             applyCopy(savedValueRef.current);
+            // A saved version that arrived while the queue was dirty was skipped
+            // by the resync, and the reload may bring the same props back, so
+            // the queue takes it here.
+            versionRef.current = Math.max(versionRef.current, savedVersionRef.current);
             applyStatus('idle');
             onConflict?.(err);
           } else {
@@ -188,6 +195,7 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
   // the last write would otherwise snap the copy back to an older value.
   useEffect(() => {
     savedValueRef.current = value;
+    savedVersionRef.current = version;
     if (dirtyRef.current || inFlightRef.current || version < versionRef.current) return;
     versionRef.current = version;
     applyCopy(value);

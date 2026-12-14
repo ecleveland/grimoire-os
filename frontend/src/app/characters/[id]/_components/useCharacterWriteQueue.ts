@@ -16,7 +16,7 @@ function isConflict(err: unknown): boolean {
  * A write queue for one stored character field, sent through the same PATCH
  * and `expectedVersion` lock as `useCharacterMutation`. Each write refetches
  * the character so the sheet catches up. Only a write made while the page is
- * going away sets `keepalive`, so it can outlive the page. Every write cannot
+ * hiding sets `keepalive`, so it can outlive the page. Every write cannot
  * set it, because browsers cap keepalive bodies at 64 KiB and a large `spells`
  * or `inventory` value would fail.
  *

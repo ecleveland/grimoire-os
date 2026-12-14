@@ -46,7 +46,7 @@ function request(index = 0) {
 
 /**
  * Asserts call `index` was a PATCH of the character carrying `body`. Only a
- * write made while the page is going away asks for keepalive.
+ * write made while the page is hiding asks for keepalive.
  */
 function expectPatch(index: number, body: Record<string, unknown>, keepalive = false) {
   const sent = request(index);
@@ -91,6 +91,19 @@ describe('useCharacterWriteQueue', () => {
     await waitFor(() => expect(result.current.status).toBe('saved'));
     expect(mockApiFetch).toHaveBeenCalledTimes(1);
     expectPatch(0, { heroicInspiration: true, expectedVersion: 7 }, true);
+  });
+
+  it('sends no keepalive on a write flushed by unmount', async () => {
+    mockApiFetch.mockResolvedValue(makeCharacter({ version: 8 }));
+    const { result, unmount } = renderQueue(
+      makeCharacter({ version: 7, heroicInspiration: false })
+    );
+
+    act(() => result.current.change(true));
+    unmount();
+
+    await waitFor(() => expect(mockApiFetch).toHaveBeenCalledTimes(1));
+    expectPatch(0, { heroicInspiration: true, expectedVersion: 7 }, false);
   });
 
   it('sends the version from the last response with the next write', async () => {
