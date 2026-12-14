@@ -84,6 +84,10 @@ export interface ResolvedPlayControls {
   isSaving: boolean;
 }
 
+/** Toast for a character write that hits a version conflict. Specs and E2E assert the wording. */
+export const CHARACTER_CONFLICT_MESSAGE =
+  'This character was changed elsewhere. Reloaded the latest version — try again.';
+
 const NOOP_PATCH = () => {};
 
 /** Normalize the editable/read-only prop union into always-safe values. */
@@ -118,8 +122,7 @@ export function useCharacterMutation(character: Character): CharacterMutation {
       }),
     {
       path,
-      conflictMessage:
-        'This character was changed elsewhere. Reloaded the latest version — try again.',
+      conflictMessage: CHARACTER_CONFLICT_MESSAGE,
       errorMessage: 'Failed to update character',
       onSuccess: () =>
         void invalidateApiPath(queryClient, path).catch(err =>
