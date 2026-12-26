@@ -95,11 +95,17 @@ export class NotesService {
   async update(id: string, userId: string, dto: UpdateNoteDto) {
     const note = await this.prisma.note.findUnique({
       where: { id },
-      select: { id: true, authorId: true },
+      select: {
+        id: true,
+        authorId: true,
+        campaign: { select: campaignAuthSelect },
+      },
     });
     if (!note) {
       throw new NotFoundException(`Note "${id}" not found`);
     }
+
+    this.campaignAuth.assertMemberOnCampaign(note.campaign, userId);
     if (note.authorId !== userId) {
       throw new ForbiddenException('Only the author can edit this note');
     }
@@ -123,6 +129,7 @@ export class NotesService {
       throw new NotFoundException(`Note "${id}" not found`);
     }
 
+    this.campaignAuth.assertMemberOnCampaign(note.campaign, userId);
     this.campaignAuth.assertAuthorOrDm(note.authorId, note.campaign.ownerId, userId);
     await this.prisma.note.delete({ where: { id } });
   }

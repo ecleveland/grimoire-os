@@ -61,6 +61,21 @@ describe('NotesService', () => {
     title: 'DM Secret Note',
   };
 
+  const campaignAuthShape = {
+    id: CAMPAIGN_ID,
+    ownerId: USER_ID,
+    players: [{ userId: USER_ID }, { userId: USER_ID_2 }],
+  };
+
+  // The same campaign after USER_ID_2 left or was removed.
+  const campaignWithoutPlayer = { ...campaignAuthShape, players: [{ userId: USER_ID }] };
+
+  const rejectNonMember = () => {
+    campaignAuth.assertMemberOnCampaign.mockImplementation(() => {
+      throw new ForbiddenException('You are not a member of this campaign');
+    });
+  };
+
   // Slim list projection (no content/authorId/sessionNumber).
   const listItemOf = (note: typeof mockNote | typeof mockPrivateNote) => ({
     id: note.id,
@@ -192,11 +207,6 @@ describe('NotesService', () => {
   });
 
   describe('findOne', () => {
-    const campaignAuthShape = {
-      id: CAMPAIGN_ID,
-      ownerId: USER_ID,
-      players: [{ userId: USER_ID }, { userId: USER_ID_2 }],
-    };
     const noteWithCampaign = { ...mockNote, campaign: campaignAuthShape };
     const privateNoteWithCampaign = { ...mockPrivateNote, campaign: campaignAuthShape };
 
@@ -275,14 +285,22 @@ describe('NotesService', () => {
   describe('update', () => {
     it('author can update their own note', async () => {
       const updatedNote = { ...mockNote, title: 'Updated Title' };
-      prisma.note.findUnique.mockResolvedValue({ id: NOTE_ID, authorId: USER_ID });
+      prisma.note.findUnique.mockResolvedValue({
+        id: NOTE_ID,
+        authorId: USER_ID,
+        campaign: campaignAuthShape,
+      });
       prisma.note.update.mockResolvedValue(updatedNote);
 
       const result = await service.update(NOTE_ID, USER_ID, { title: 'Updated Title' });
 
       expect(prisma.note.findUnique).toHaveBeenCalledWith({
         where: { id: NOTE_ID },
-        select: { id: true, authorId: true },
+        select: {
+          id: true,
+          authorId: true,
+          campaign: { select: { id: true, ownerId: true, players: { select: { userId: true } } } },
+        },
       });
       expect(prisma.note.update).toHaveBeenCalledWith({
         where: { id: NOTE_ID },
@@ -294,7 +312,11 @@ describe('NotesService', () => {
     it('passes an explicit null sessionNumber through to prisma so the column is cleared', async () => {
       // VEG-316: null must reach prisma (sets NULL); undefined would silently
       // skip the column and the "cleared" value would survive the save.
-      prisma.note.findUnique.mockResolvedValue({ id: NOTE_ID, authorId: USER_ID });
+      prisma.note.findUnique.mockResolvedValue({
+        id: NOTE_ID,
+        authorId: USER_ID,
+        campaign: campaignAuthShape,
+      });
       prisma.note.update.mockResolvedValue({ ...mockNote, sessionNumber: null });
 
       await service.update(NOTE_ID, USER_ID, { sessionNumber: null });
@@ -314,21 +336,53 @@ describe('NotesService', () => {
     });
 
     it('throws ForbiddenException for non-author', async () => {
-      prisma.note.findUnique.mockResolvedValue({ id: NOTE_ID, authorId: USER_ID });
+      prisma.note.findUnique.mockResolvedValue({
+        id: NOTE_ID,
+        authorId: USER_ID,
+        campaign: campaignAuthShape,
+      });
 
       await expect(service.update(NOTE_ID, USER_ID_2, { title: 'Hacked Title' })).rejects.toThrow(
-        ForbiddenException
+        new ForbiddenException('Only the author can edit this note')
       );
+      expect(prisma.note.update).not.toHaveBeenCalled();
+    });
+
+    it('checks membership against the campaign loaded with the note [VEG-705]', async () => {
+      prisma.note.findUnique.mockResolvedValue({
+        id: NOTE_ID,
+        authorId: USER_ID_2,
+        campaign: campaignAuthShape,
+      });
+      prisma.note.update.mockResolvedValue({ ...mockNote, authorId: USER_ID_2 });
+
+      await service.update(NOTE_ID, USER_ID_2, { title: 'Updated Title' });
+
+      expect(campaignAuth.assertMemberOnCampaign).toHaveBeenCalledWith(
+        campaignAuthShape,
+        USER_ID_2
+      );
+      expect(prisma.campaign.findUnique).not.toHaveBeenCalled();
+      expect(prisma.note.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects an author who is no longer a campaign member [VEG-705]', async () => {
+      prisma.note.findUnique.mockResolvedValue({
+        id: NOTE_ID,
+        authorId: USER_ID_2,
+        campaign: campaignWithoutPlayer,
+      });
+      prisma.note.update.mockResolvedValue({ ...mockNote, authorId: USER_ID_2 });
+      rejectNonMember();
+
+      await expect(service.update(NOTE_ID, USER_ID_2, { title: 'New' })).rejects.toThrow(
+        new ForbiddenException('You are not a member of this campaign')
+      );
+      expect(prisma.note.update).not.toHaveBeenCalled();
     });
   });
 
   describe('remove', () => {
-    const campaignAuthShape = {
-      id: CAMPAIGN_ID,
-      ownerId: USER_ID,
-      players: [{ userId: USER_ID }, { userId: USER_ID_2 }],
-    };
-
     it('author can delete their own note (single query joining campaign)', async () => {
       prisma.note.findUnique.mockResolvedValue({
         id: NOTE_ID,
@@ -348,10 +402,15 @@ describe('NotesService', () => {
         },
       });
       expect(prisma.campaign.findUnique).not.toHaveBeenCalled();
+      expect(campaignAuth.assertMemberOnCampaign).toHaveBeenCalledWith(campaignAuthShape, USER_ID);
       expect(campaignAuth.assertAuthorOrDm).toHaveBeenCalledWith(
         USER_ID, // authorId
         USER_ID, // campaignOwnerId
         USER_ID // userId
+      );
+      // Membership is checked before authorship.
+      expect(campaignAuth.assertMemberOnCampaign.mock.invocationCallOrder[0]).toBeLessThan(
+        campaignAuth.assertAuthorOrDm.mock.invocationCallOrder[0]
       );
       expect(prisma.note.delete).toHaveBeenCalledWith({
         where: { id: NOTE_ID },
@@ -368,6 +427,7 @@ describe('NotesService', () => {
 
       await service.remove(NOTE_ID, USER_ID);
 
+      expect(campaignAuth.assertMemberOnCampaign).toHaveBeenCalledWith(campaignAuthShape, USER_ID);
       expect(campaignAuth.assertAuthorOrDm).toHaveBeenCalledWith(
         USER_ID_2, // authorId
         USER_ID, // campaignOwnerId
@@ -395,6 +455,21 @@ describe('NotesService', () => {
       });
 
       await expect(service.remove(NOTE_ID, USER_ID_2)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects an author who is no longer a campaign member [VEG-705]', async () => {
+      prisma.note.findUnique.mockResolvedValue({
+        id: NOTE_ID,
+        authorId: USER_ID_2,
+        campaign: campaignWithoutPlayer,
+      });
+      rejectNonMember();
+
+      await expect(service.remove(NOTE_ID, USER_ID_2)).rejects.toThrow(
+        new ForbiddenException('You are not a member of this campaign')
+      );
+      expect(campaignAuth.assertAuthorOrDm).not.toHaveBeenCalled();
+      expect(prisma.note.delete).not.toHaveBeenCalled();
     });
   });
 });
