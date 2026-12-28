@@ -643,6 +643,42 @@ describe('SpellDrawer toggles (VEG-711)', () => {
   });
 });
 
+describe('SpellDrawer for a class with a spellbook (VEG-711)', () => {
+  const bookClass = () =>
+    makeClass({ spellbook: { initial: 6, perLevel: 2, ritualCasting: true } });
+
+  it('keeps a leveled spell in the book when toggled off, and prepares it again', async () => {
+    await renderDrawer([entry('Bless'), entry('Moonlit Ward')], bookClass());
+    for (const name of ['Bless', 'Moonlit Ward']) {
+      toggle(name).focus();
+      fireEvent.click(toggle(name));
+      expect(toggle(name)).toHaveAttribute('aria-pressed', 'false');
+      // The row stays, so focus does too.
+      expect(document.activeElement).toBe(toggle(name));
+    }
+    expect(screen.getByTestId('drawer-prepared-count')).toHaveTextContent('Prepared 0 / 6');
+    await advance(400);
+    expect(patches()[0].body.spells).toEqual([
+      entry('Bless', { prepared: false }),
+      entry('Moonlit Ward', { prepared: false }),
+    ]);
+
+    fireEvent.click(toggle('Bless'));
+    await advance(400);
+    expect(patches()[1].body.spells).toEqual([
+      entry('Bless'),
+      entry('Moonlit Ward', { prepared: false }),
+    ]);
+  });
+
+  it('still removes a cantrip, which is not in the book', async () => {
+    await renderDrawer([entry('Light'), entry('Bless')], bookClass());
+    fireEvent.click(toggle('Light'));
+    await advance(400);
+    expect(patches()[0].body.spells).toEqual([entry('Bless')]);
+  });
+});
+
 describe('SpellDrawer always prepared (VEG-711)', () => {
   const openMenu = (name: string) =>
     fireEvent.click(screen.getByRole('button', { name: `Options for ${name}` }));
@@ -857,6 +893,29 @@ describe('SpellDrawer adding from outside the list (VEG-711)', () => {
     ]);
   });
 
+  it('links an entry typed by hand when the search picks the same spell', async () => {
+    server.lookups = { [outsideSpell.id]: outsideSpell };
+    await renderDrawer([entry('Fireball', { level: 3, notes: 'From a scroll' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'stub-pick-spell' }));
+    await advance(400);
+    expect(patches()[0].body.spells).toEqual([
+      {
+        level: 3,
+        name: 'Fireball',
+        prepared: true,
+        castingTime: 'Action',
+        range: 'Touch',
+        concentration: false,
+        ritual: false,
+        material: false,
+        spellId: outsideSpell.id,
+        notes: 'From a scroll',
+      },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Show Fireball details' }));
+    expect(screen.getByText('Fireball rules text.')).toBeInTheDocument();
+  });
+
   it('adds a typed name as an unlinked entry', async () => {
     await renderDrawer([entry('Bless')]);
     fireEvent.change(screen.getByLabelText('New spell name'), {
@@ -961,6 +1020,81 @@ describe('SpellDrawer closing (VEG-711)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'reopen' }));
     expect(toggle('Bless')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  describe('while a save hangs', () => {
+    const LIMIT_MS = 8000;
+
+    /** Starts a write the test settles by hand, then asks to close. */
+    async function closeDuringWrite() {
+      let finish: () => void = () => {};
+      server.patch = body =>
+        new Promise(resolve => {
+          finish = () => resolve(accept(body));
+        });
+      const view = await renderDrawer();
+      fireEvent.click(toggle('Bless'));
+      await advance(400);
+      const set = vi.spyOn(globalThis, 'setTimeout');
+      const clear = vi.spyOn(globalThis, 'clearTimeout');
+      fireEvent.click(closeButton());
+      const index = set.mock.calls.findIndex(([, ms]) => ms === LIMIT_MS);
+      return { view, clear, finish: () => finish(), timer: set.mock.results[index]?.value };
+    }
+
+    it('asks about discarding once the wait reaches its limit', async () => {
+      await closeDuringWrite();
+      await advance(LIMIT_MS - 1);
+      expect(confirmDialog()).toBeNull();
+      await advance(1);
+      expect(confirmDialog()).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+      await advance(0);
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('spell-drawer')).toBeNull();
+      expect(confirmDialog()).toBeNull();
+    });
+
+    it('waits again on a close after "Keep editing"', async () => {
+      const { finish } = await closeDuringWrite();
+      await advance(LIMIT_MS);
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+      expect(toggle('Bless')).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(closeButton());
+      await advance(LIMIT_MS - 1);
+      expect(confirmDialog()).toBeNull();
+      await advance(1);
+      expect(confirmDialog()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+
+      fireEvent.click(closeButton());
+      await act(async () => finish());
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(patches()).toHaveLength(1);
+    });
+
+    it('closes with no confirm when the save lands before the limit', async () => {
+      const { clear, finish, timer } = await closeDuringWrite();
+      await advance(LIMIT_MS - 1000);
+      await act(async () => finish());
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(timer).toBeDefined();
+      expect(clear).toHaveBeenCalledWith(timer);
+      await advance(LIMIT_MS);
+      expect(confirmDialog()).toBeNull();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears the timer on unmount', async () => {
+      const { view, clear, timer } = await closeDuringWrite();
+      expect(timer).toBeDefined();
+      expect(clear).not.toHaveBeenCalledWith(timer);
+      view.unmount();
+      expect(clear).toHaveBeenCalledWith(timer);
+    });
   });
 
   it('cancels only the confirm on one Escape', async () => {

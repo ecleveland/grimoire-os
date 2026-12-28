@@ -58,7 +58,9 @@ const toggle = (drawer: Locator, spell: string) =>
   drawer.getByRole('button', { name: `Toggle ${spell}`, exact: true });
 
 test.describe('character sheet: spell management', () => {
-  test('a Wizard adds, prepares and removes spells through the drawer', async ({ page }) => {
+  test('a Wizard adds, prepares and unprepares spells in the drawer and removes one from the table', async ({
+    page,
+  }) => {
     await registerAndLogin(page, 'spell-mgmt', 'Player One');
     await openCaster(page, 'Mirella Spellweave', 'Wizard');
     const drawer = await openDrawer(page);
@@ -88,6 +90,14 @@ test.describe('character sheet: spell management', () => {
       await expect(page.getByTestId(`spell-${spell}`).getByTestId('prepared-yes')).toBeVisible();
     }
 
+    // A Wizard's entries are the spellbook, so toggling one off only unprepares it.
+    await openDrawer(page);
+    await toggle(drawer, 'Moonlit Ward').click();
+    await expect(toggle(drawer, 'Moonlit Ward')).toHaveAttribute('aria-pressed', 'false');
+    await closeDrawer(drawer);
+    await expect(page.getByTestId('spell-Moonlit Ward').getByTestId('prepared-no')).toBeVisible();
+
+    // The table's Remove button takes it off the sheet.
     await page.getByRole('button', { name: 'Remove Moonlit Ward' }).click();
     await expect(page.getByTestId('spell-Moonlit Ward')).toBeHidden();
 

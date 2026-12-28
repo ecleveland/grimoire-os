@@ -85,24 +85,36 @@ function normalizeName(name: string): string {
 
 /**
  * Give the character a catalog spell. An entry it already has becomes prepared,
- * or stays as it is for a cantrip, which needs no preparing. Otherwise the spell
- * is appended through `toSpellEntry`.
+ * or stays as it is for a cantrip, which needs no preparing. An entry with no
+ * catalog link also gets the link and the catalog's fields, and keeps what only
+ * the entry holds, such as its notes and the always-prepared mark. Otherwise the
+ * spell is appended through `toSpellEntry`.
  */
 export function prepareSpell(spells: SpellEntry[], spell: SrdSpell): SpellEntry[] {
   const index = findSpellEntryIndex(spells, spell);
   if (index === -1) return addSpellEntry(spells, toSpellEntry(spell));
-  return spells.map((s, i) => (i === index && s.level > 0 ? { ...s, prepared: true } : s));
+  return spells.map((s, i) => {
+    if (i !== index) return s;
+    const prepared = s.level > 0 || Boolean(s.prepared);
+    if (!s.spellId) return { ...s, ...toSpellEntry(spell), prepared };
+    return s.level > 0 ? { ...s, prepared } : s;
+  });
 }
 
 /**
  * Take a spell off the character. A leveled entry with notes stays in the list
- * unprepared, so the player keeps what they wrote. Any other entry is removed,
- * cantrips included. An always-prepared entry stays as it is.
+ * unprepared, so the player keeps what they wrote. `keepEntry` keeps every
+ * leveled entry that way, for a class whose entries are its spellbook. Any other
+ * entry is removed, cantrips included. An always-prepared entry stays as it is.
  */
-export function unprepareSpellAt(spells: SpellEntry[], index: number): SpellEntry[] {
+export function unprepareSpellAt(
+  spells: SpellEntry[],
+  index: number,
+  options: { keepEntry?: boolean } = {}
+): SpellEntry[] {
   const entry = spells[index];
   if (!entry || entry.alwaysPrepared) return [...spells];
-  if (entry.level > 0 && entry.notes?.trim()) {
+  if (entry.level > 0 && (options.keepEntry || entry.notes?.trim())) {
     return spells.map((s, i) => (i === index ? { ...s, prepared: false } : s));
   }
   return removeSpellEntryAt(spells, index);

@@ -254,13 +254,66 @@ describe('prepareSpell (VEG-711)', () => {
 
   it('prepares an existing unprepared entry without duplicating it or changing its other fields', () => {
     const list: SpellEntry[] = [
-      { level: 1, name: 'Bless', prepared: false, notes: 'Use on the rogue' },
+      {
+        level: 1,
+        name: 'Bless',
+        prepared: false,
+        notes: 'Use on the rogue',
+        range: 'Sight',
+        spellId: 'bless-id',
+      },
+    ];
+    const before = structuredClone(list);
+    expect(prepareSpell(list, bless)).toEqual([{ ...before[0], prepared: true }]);
+    expect(list).toEqual(before);
+  });
+
+  it('links a leveled entry typed by hand, fills in the catalog fields and keeps its own', () => {
+    const list: SpellEntry[] = [
+      { level: 1, name: 'bless', prepared: false, notes: 'Use on the rogue', alwaysPrepared: true },
     ];
     const before = structuredClone(list);
     expect(prepareSpell(list, bless)).toEqual([
-      { level: 1, name: 'Bless', prepared: true, notes: 'Use on the rogue' },
+      {
+        ...toSpellEntry(bless),
+        prepared: true,
+        notes: 'Use on the rogue',
+        alwaysPrepared: true,
+      },
     ]);
     expect(list).toEqual(before);
+  });
+
+  it.each([true, false])(
+    'links a cantrip typed by hand and keeps its prepared value %s',
+    prepared => {
+      const list: SpellEntry[] = [{ level: 0, name: 'Light', prepared, notes: 'On my shield' }];
+      expect(prepareSpell(list, light)).toEqual([
+        { ...toSpellEntry(light), prepared, notes: 'On my shield' },
+      ]);
+    }
+  );
+
+  it('moves an unlinked entry to the second of two class spells that share its name', () => {
+    const homebrew = catalogSpell({ id: 'bless-hb', name: 'Bless', level: 1 });
+    const list: SpellEntry[] = [{ level: 1, name: 'Bless', prepared: true }];
+    const held = (entries: SpellEntry[]) =>
+      buildSpellDrawerGroups([bless, homebrew], entries)[0].rows.map(r => [r.key, !!r.entry]);
+    expect(held(list)).toEqual([
+      ['bless-id', true],
+      ['bless-hb', false],
+    ]);
+
+    const second = prepareSpell(list, homebrew);
+    expect(held(second)).toEqual([
+      ['bless-id', false],
+      ['bless-hb', true],
+    ]);
+    // Linked now, so the first spell gets an entry of its own.
+    expect(held(prepareSpell(second, bless))).toEqual([
+      ['bless-id', true],
+      ['bless-hb', true],
+    ]);
   });
 
   it('leaves a cantrip the character already has as it is', () => {
@@ -285,6 +338,26 @@ describe('unprepareSpellAt (VEG-711)', () => {
       { level: 1, name: 'Bless', prepared: false, notes: 'Rogue first' },
     ]);
     expect(list).toEqual(before);
+  });
+
+  describe('with keepEntry', () => {
+    it.each([undefined, 'Rogue first'])('keeps a leveled entry whose notes are %j', notes => {
+      const list: SpellEntry[] = [{ level: 1, name: 'Bless', prepared: true, notes }];
+      const before = structuredClone(list);
+      expect(unprepareSpellAt(list, 0, { keepEntry: true })).toEqual([
+        { ...before[0], prepared: false },
+      ]);
+      expect(list).toEqual(before);
+    });
+
+    it('still removes a cantrip', () => {
+      expect(unprepareSpellAt([{ level: 0, name: 'Light' }], 0, { keepEntry: true })).toEqual([]);
+    });
+
+    it('still leaves an always-prepared entry alone', () => {
+      const list: SpellEntry[] = [{ level: 1, name: 'Bane', prepared: true, alwaysPrepared: true }];
+      expect(unprepareSpellAt(list, 0, { keepEntry: true })).toEqual(list);
+    });
   });
 
   it('treats whitespace-only notes as blank', () => {

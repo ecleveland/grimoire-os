@@ -41,6 +41,9 @@ const SAVE_LABELS: Record<WriteQueueStatus, string> = {
 
 const NO_SPELLS: SpellEntry[] = [];
 
+/** How long closing waits for a save before it asks about discarding. */
+const CLOSE_WAIT_MS = 8000;
+
 /** A cantrip needs no preparing, so having it is enough. */
 function isOn({ entry, level }: Row): boolean {
   return entry !== undefined && (level === 0 || isPrepared(entry));
@@ -57,8 +60,8 @@ function currentIndex(spells: SpellEntry[], row: Row): number {
   return findSpellEntryIndex(spells, row.spell);
 }
 
-function toggleRow(spells: SpellEntry[], row: Row): SpellEntry[] {
-  if (isOn(row)) return unprepareSpellAt(spells, currentIndex(spells, row));
+function toggleRow(spells: SpellEntry[], row: Row, keepEntry: boolean): SpellEntry[] {
+  if (isOn(row)) return unprepareSpellAt(spells, currentIndex(spells, row), { keepEntry });
   if (row.spell) return prepareSpell(spells, row.spell);
   const index = currentIndex(spells, row);
   return spells.map((s, i) => (i === index ? { ...s, prepared: true } : s));
@@ -104,16 +107,27 @@ export default function SpellDrawer({
 
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const closingRef = useRef(false);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(closeTimerRef.current), []);
 
   const handleClose = useCallback(async () => {
     // The confirm listens for the same Escape, which must not also close again.
     if (confirmingDiscard || closingRef.current) return;
     closingRef.current = true;
-    const clean = await flush();
+    // A save can hang with no answer, which must not trap the player in here.
+    const timedOut = new Promise<boolean>(resolve => {
+      closeTimerRef.current = setTimeout(() => resolve(false), CLOSE_WAIT_MS);
+    });
+    const clean = await Promise.race([flush(), timedOut]);
+    clearTimeout(closeTimerRef.current);
     closingRef.current = false;
     if (clean) onClose();
     else setConfirmingDiscard(true);
   }, [confirmingDiscard, flush, onClose]);
+
+  // The leveled entries of a class with a spellbook are the book, so a spell
+  // stays in it when the player stops preparing it.
+  const keepEntry = !!classData.spellcasting?.spellbook;
 
   const update = (next: (spells: SpellEntry[]) => SpellEntry[]) =>
     change(prev => next(prev ?? NO_SPELLS));
@@ -161,7 +175,7 @@ export default function SpellDrawer({
           groups={groups}
           byId={byId}
           missing={missing}
-          onToggle={row => update(prev => toggleRow(prev, row))}
+          onToggle={row => update(prev => toggleRow(prev, row, keepEntry))}
           onSetAlwaysPrepared={(row, on) =>
             update(prev => setAlwaysPreparedAt(prev, currentIndex(prev, row), on))
           }
@@ -181,7 +195,7 @@ export default function SpellDrawer({
         open={confirmingDiscard}
         onOpenChange={setConfirmingDiscard}
         title="Discard unsaved spells?"
-        description="Your latest spell changes could not be saved. Closing now discards them."
+        description="Your latest spell changes have not been saved. Closing now discards them."
         confirmLabel="Discard changes"
         cancelLabel="Keep editing"
         onConfirm={() => {
