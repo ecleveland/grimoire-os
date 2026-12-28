@@ -951,7 +951,9 @@ describe('SpellDrawer closing (VEG-711)', () => {
     await advance(400);
     fireEvent.click(closeButton());
     await advance(0);
-    expect(confirmDialog()).toBeInTheDocument();
+    expect(confirmDialog()).toHaveAccessibleDescription(
+      'Your latest spell changes could not be saved. Closing now discards them.'
+    );
     expect(onClose).not.toHaveBeenCalled();
   }
 
@@ -1024,13 +1026,18 @@ describe('SpellDrawer closing (VEG-711)', () => {
 
   describe('while a save hangs', () => {
     const LIMIT_MS = 8000;
+    const pendingDialog = () => screen.queryByRole('dialog', { name: 'Still saving your spells' });
+    const saveState = () => screen.getByTestId('drawer-save-state');
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
     /** Starts a write the test settles by hand, then asks to close. */
     async function closeDuringWrite() {
-      let finish: () => void = () => {};
+      let land: () => void = () => {};
+      let fail: () => void = () => {};
       server.patch = body =>
-        new Promise(resolve => {
-          finish = () => resolve(accept(body));
+        new Promise((resolve, reject) => {
+          land = () => resolve(accept(body));
+          fail = () => reject(new ApiError(500, 'boom'));
         });
       const view = await renderDrawer();
       fireEvent.click(toggle('Bless'));
@@ -1039,61 +1046,160 @@ describe('SpellDrawer closing (VEG-711)', () => {
       const clear = vi.spyOn(globalThis, 'clearTimeout');
       fireEvent.click(closeButton());
       const index = set.mock.calls.findIndex(([, ms]) => ms === LIMIT_MS);
-      return { view, clear, finish: () => finish(), timer: set.mock.results[index]?.value };
+      return {
+        view,
+        clear,
+        timer: set.mock.results[index]?.value,
+        land: () => act(async () => land()),
+        fail: () => act(async () => fail()),
+      };
     }
 
-    it('asks about discarding once the wait reaches its limit', async () => {
+    /** As above, and waits until the pending dialog opens. */
+    async function closeUntilPending() {
+      const write = await closeDuringWrite();
+      await advance(LIMIT_MS);
+      expect(pendingDialog()).toBeInTheDocument();
+      return write;
+    }
+
+    it('says the save is still running once the wait reaches its limit', async () => {
       await closeDuringWrite();
       await advance(LIMIT_MS - 1);
-      expect(confirmDialog()).toBeNull();
+      expect(pendingDialog()).toBeNull();
       await advance(1);
+      expect(pendingDialog()).toHaveAccessibleDescription(
+        'The save has not finished. You can close the drawer while it finishes, or wait here.'
+      );
+      expect(screen.getByRole('button', { name: 'Close anyway' })).not.toHaveClass('bg-red-600');
+      expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull();
+      expect(confirmDialog()).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('closes on "Close anyway" and keeps the change, which lands later', async () => {
+      const { land } = await closeUntilPending();
+      click('Close anyway');
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('spell-drawer')).toBeNull();
+      expect(pendingDialog()).toBeNull();
+
+      await land();
+      await advance(50);
+      expect(server.character.spells).toMatchObject([{ name: 'Bless', prepared: true }]);
+      click('reopen');
+      expect(toggle('Bless')).toHaveAttribute('aria-pressed', 'true');
+      expect(saveState()).toHaveTextContent('Saved');
+
+      // The queue is clean, so this close has nothing to wait for.
+      fireEvent.click(closeButton());
+      await advance(0);
+      expect(onClose).toHaveBeenCalledTimes(2);
+      expect(patches()).toHaveLength(1);
+    });
+
+    it('still shows the change, and waits again, when reopened during the write', async () => {
+      await closeUntilPending();
+      click('Close anyway');
+      click('reopen');
+      expect(toggle('Bless')).toHaveAttribute('aria-pressed', 'true');
+      expect(saveState()).toHaveTextContent('Saving…');
+
+      fireEvent.click(closeButton());
+      await advance(LIMIT_MS - 1);
+      expect(pendingDialog()).toBeNull();
+      await advance(1);
+      expect(pendingDialog()).toBeInTheDocument();
+    });
+
+    it('closes by itself when the save lands while the dialog is open', async () => {
+      const { land } = await closeUntilPending();
+      await land();
+      expect(pendingDialog()).toBeNull();
+      expect(confirmDialog()).toBeNull();
+      expect(screen.queryByTestId('spell-drawer')).toBeNull();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers the discard when the save fails while the dialog is open', async () => {
+      const { fail } = await closeUntilPending();
+      await fail();
+      expect(pendingDialog()).toBeNull();
       expect(confirmDialog()).toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
-      await advance(0);
+      click('Discard changes');
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(screen.queryByTestId('spell-drawer')).toBeNull();
-      expect(confirmDialog()).toBeNull();
+      click('reopen');
+      expect(toggle('Bless')).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('waits again on a close after "Keep editing"', async () => {
-      const { finish } = await closeDuringWrite();
-      await advance(LIMIT_MS);
-      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    it.each(['Keep waiting', 'Escape'])('waits again on a close after %s', async answer => {
+      const { land } = await closeUntilPending();
+      if (answer === 'Escape') pressEscape();
+      else click(answer);
+      expect(pendingDialog()).toBeNull();
       expect(toggle('Bless')).toHaveAttribute('aria-pressed', 'true');
+      await advance(LIMIT_MS);
+      expect(pendingDialog()).toBeNull();
 
       fireEvent.click(closeButton());
       await advance(LIMIT_MS - 1);
-      expect(confirmDialog()).toBeNull();
+      expect(pendingDialog()).toBeNull();
       await advance(1);
-      expect(confirmDialog()).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
-
-      fireEvent.click(closeButton());
-      await act(async () => finish());
+      expect(pendingDialog()).toBeInTheDocument();
+      await land();
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(patches()).toHaveLength(1);
     });
 
-    it('closes with no confirm when the save lands before the limit', async () => {
-      const { clear, finish, timer } = await closeDuringWrite();
+    it.each(['land', 'fail'] as const)(
+      'leaves the drawer open after "Keep waiting" when the write settles: %s',
+      async result => {
+        const write = await closeUntilPending();
+        click('Keep waiting');
+        await write[result]();
+        expect(screen.getByTestId('spell-drawer')).toBeInTheDocument();
+        expect(saveState()).toHaveTextContent(result === 'land' ? 'Saved' : 'Not saved');
+        expect(pendingDialog()).toBeNull();
+        expect(confirmDialog()).toBeNull();
+        expect(onClose).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['land', 'fail'] as const)(
+      'leaves a reopened drawer alone after "Close anyway" when the write settles: %s',
+      async result => {
+        const write = await closeUntilPending();
+        click('Close anyway');
+        click('reopen');
+        await write[result]();
+        expect(screen.getByTestId('spell-drawer')).toBeInTheDocument();
+        expect(confirmDialog()).toBeNull();
+        expect(onClose).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it('closes with no dialog when the save lands before the limit', async () => {
+      const { clear, land, timer } = await closeDuringWrite();
       await advance(LIMIT_MS - 1000);
-      await act(async () => finish());
+      await land();
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(timer).toBeDefined();
       expect(clear).toHaveBeenCalledWith(timer);
       await advance(LIMIT_MS);
-      expect(confirmDialog()).toBeNull();
+      expect(pendingDialog()).toBeNull();
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it('clears the timer on unmount', async () => {
-      const { view, clear, timer } = await closeDuringWrite();
+    it('clears the timer on unmount and ignores a write that settles after it', async () => {
+      const { view, clear, land, timer } = await closeDuringWrite();
       expect(timer).toBeDefined();
       expect(clear).not.toHaveBeenCalledWith(timer);
       view.unmount();
       expect(clear).toHaveBeenCalledWith(timer);
+      await land();
+      expect(onClose).not.toHaveBeenCalled();
     });
   });
 

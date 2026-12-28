@@ -41,8 +41,33 @@ const SAVE_LABELS: Record<WriteQueueStatus, string> = {
 
 const NO_SPELLS: SpellEntry[] = [];
 
-/** How long closing waits for a save before it asks about discarding. */
+/** How long closing waits for a save before it offers to close without it. */
 const CLOSE_WAIT_MS = 8000;
+
+/** What closing asks: nothing, about a save that failed, or about one still running. */
+type ClosePrompt = 'none' | 'failed' | 'pending';
+
+/**
+ * Only a failed save offers a discard. A save still running cannot be recalled,
+ * so its prompt promises nothing about the change.
+ */
+const PROMPTS = {
+  failed: {
+    title: 'Discard unsaved spells?',
+    description: 'Your latest spell changes could not be saved. Closing now discards them.',
+    confirmLabel: 'Discard changes',
+    cancelLabel: 'Keep editing',
+    variant: 'danger',
+  },
+  pending: {
+    title: 'Still saving your spells',
+    description:
+      'The save has not finished. You can close the drawer while it finishes, or wait here.',
+    confirmLabel: 'Close anyway',
+    cancelLabel: 'Keep waiting',
+    variant: 'default',
+  },
+} as const;
 
 /** A cantrip needs no preparing, so having it is enough. */
 function isOn({ entry, level }: Row): boolean {
@@ -105,25 +130,45 @@ export default function SpellDrawer({
     [list.data, spells]
   );
 
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const [closePrompt, setClosePrompt] = useState<ClosePrompt>('none');
   const closingRef = useRef(false);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(closeTimerRef.current), []);
+  // Numbers the close attempts. Moving it on makes a pending attempt's result
+  // count for nothing.
+  const closeAttemptRef = useRef(0);
+  useEffect(
+    () => () => {
+      closeAttemptRef.current += 1;
+      clearTimeout(closeTimerRef.current);
+    },
+    []
+  );
 
   const handleClose = useCallback(async () => {
-    // The confirm listens for the same Escape, which must not also close again.
-    if (confirmingDiscard || closingRef.current) return;
+    // The prompt listens for the same Escape, which must not also close again.
+    if (closePrompt !== 'none' || closingRef.current) return;
     closingRef.current = true;
+    closeAttemptRef.current += 1;
+    const attempt = closeAttemptRef.current;
     // A save can hang with no answer, which must not trap the player in here.
-    const timedOut = new Promise<boolean>(resolve => {
-      closeTimerRef.current = setTimeout(() => resolve(false), CLOSE_WAIT_MS);
-    });
-    const clean = await Promise.race([flush(), timedOut]);
+    closeTimerRef.current = setTimeout(() => {
+      closingRef.current = false;
+      setClosePrompt('pending');
+    }, CLOSE_WAIT_MS);
+
+    const clean = await flush();
+    // The player answered the pending prompt, or the drawer is gone.
+    if (attempt !== closeAttemptRef.current) return;
     clearTimeout(closeTimerRef.current);
     closingRef.current = false;
+    setClosePrompt(clean ? 'none' : 'failed');
     if (clean) onClose();
-    else setConfirmingDiscard(true);
-  }, [confirmingDiscard, flush, onClose]);
+  }, [closePrompt, flush, onClose]);
+
+  const dismissPrompt = () => {
+    closeAttemptRef.current += 1;
+    setClosePrompt('none');
+  };
 
   // The leveled entries of a class with a spellbook are the book, so a spell
   // stays in it when the player stops preparing it.
@@ -192,14 +237,11 @@ export default function SpellDrawer({
       </Drawer>
       {/* A sibling of the drawer, because the panel's transform would confine it. */}
       <ConfirmDialog
-        open={confirmingDiscard}
-        onOpenChange={setConfirmingDiscard}
-        title="Discard unsaved spells?"
-        description="Your latest spell changes have not been saved. Closing now discards them."
-        confirmLabel="Discard changes"
-        cancelLabel="Keep editing"
+        {...PROMPTS[closePrompt === 'pending' ? 'pending' : 'failed']}
+        open={closePrompt !== 'none'}
+        onOpenChange={dismissPrompt}
         onConfirm={() => {
-          discard();
+          if (closePrompt === 'failed') discard();
           onClose();
         }}
       />
