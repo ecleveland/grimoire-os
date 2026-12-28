@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import Drawer from '../Drawer';
+import DropdownMenu from '../DropdownMenu';
 
 describe('Drawer', () => {
   describe('rendering', () => {
@@ -80,6 +81,35 @@ describe('Drawer', () => {
           <p>body</p>
         </Drawer>
       );
+      await user.keyboard('{Escape}');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays open on an Escape that a control inside already handled (VEG-711)', async () => {
+      const onClose = vi.fn();
+      const user = userEvent.setup();
+      render(
+        <Drawer open onClose={onClose} label="Spells">
+          <button onKeyDown={e => e.preventDefault()}>handles keys</button>
+        </Drawer>
+      );
+      act(() => screen.getByRole('button', { name: 'handles keys' }).focus());
+      await user.keyboard('{Escape}');
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('closes an open menu on the first Escape and the drawer on the second (VEG-711)', async () => {
+      const onClose = vi.fn();
+      const user = userEvent.setup();
+      render(
+        <Drawer open onClose={onClose} label="Spells">
+          <DropdownMenu label="Options" items={[{ label: 'Mark', onSelect: () => {} }]} />
+        </Drawer>
+      );
+      await user.click(screen.getByRole('button', { name: /Options/ }));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
       await user.keyboard('{Escape}');
       expect(onClose).toHaveBeenCalledTimes(1);
     });

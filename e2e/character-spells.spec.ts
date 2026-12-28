@@ -1,70 +1,141 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { registerAndLogin, csrfHeaders, BACKEND } from './helpers';
 
-// VEG-404 (Workstream C, slice 3) — spell management on the character sheet.
-// The owner can add (free-typed or catalog-linked), toggle prepared, and remove
-// spells in the "Cantrips & Prepared Spells" table, each change optimistic-lock-safe.
+// VEG-404, VEG-711: spell management on the character sheet. The owner browses
+// the class list, prepares spells and adds ones from outside the list in the
+// "Manage spells" drawer, and removes them from the sheet's table.
 
-test.describe('character sheet — spell management', () => {
-  test('owner adds, prepares, removes, and catalog-links spells', async ({ page }) => {
+const CASTERS = {
+  Wizard: { ability: 'Intelligence', scores: { intelligence: 18, wisdom: 12 } },
+  Cleric: { ability: 'Wisdom', scores: { intelligence: 10, wisdom: 16 } },
+};
+
+/** Creates a level 5 caster with no spells and opens its Spells & Details tab. */
+async function openCaster(page: Page, name: string, className: keyof typeof CASTERS) {
+  const { ability, scores } = CASTERS[className];
+  const res = await page.request.post(`${BACKEND}/api/characters`, {
+    data: {
+      name,
+      classes: [{ name: className, level: 5 }],
+      level: 5,
+      abilityScores: { strength: 8, dexterity: 14, constitution: 12, charisma: 10, ...scores },
+      hitPoints: { max: 30, current: 30, temporary: 0 },
+      // A spellcasting ability is what makes SpellcastingSection render.
+      spellcastingAbility: ability,
+      spells: [],
+      spellSlots: [{ level: 1, total: 4, used: 0 }],
+      currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
+    },
+    headers: await csrfHeaders(page),
+  });
+  expect(res.ok(), `character create failed: ${res.status()}`).toBeTruthy();
+  const characterId = (await res.json()).id as string;
+
+  await page.goto(`/characters/${characterId}`);
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await openSpellsTab(page);
+}
+
+async function openSpellsTab(page: Page) {
+  await page.getByRole('tab', { name: 'Spells & Details' }).click();
+  await expect(page.getByText('Cantrips & Prepared Spells')).toBeVisible();
+}
+
+async function openDrawer(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Manage spells' }).click();
+  const drawer = page.getByTestId('spell-drawer');
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+/** The drawer closes only once its writes have landed, so hidden means saved. */
+async function closeDrawer(drawer: Locator) {
+  await drawer.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(drawer).toBeHidden();
+}
+
+const toggle = (drawer: Locator, spell: string) =>
+  drawer.getByRole('button', { name: `Toggle ${spell}`, exact: true });
+
+test.describe('character sheet: spell management', () => {
+  test('a Wizard adds, prepares and removes spells through the drawer', async ({ page }) => {
     await registerAndLogin(page, 'spell-mgmt', 'Player One');
-    const headers = await csrfHeaders(page);
+    await openCaster(page, 'Mirella Spellweave', 'Wizard');
+    const drawer = await openDrawer(page);
 
-    const res = await page.request.post(`${BACKEND}/api/characters`, {
-      data: {
-        name: 'Mirella Spellweave',
-        classes: [{ name: 'Wizard', level: 5 }],
-        level: 5,
-        abilityScores: { strength: 8, dexterity: 14, constitution: 12, intelligence: 18 },
-        hitPoints: { max: 22, current: 22, temporary: 0 },
-        // A spellcasting ability is what makes SpellcastingSection render.
-        spellcastingAbility: 'Intelligence',
-        spellSaveDC: 15,
-        spellAttackBonus: 7,
-        spells: [],
-        spellSlots: [{ level: 1, total: 4, used: 0 }],
-        currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
-      },
-      headers,
-    });
-    expect(res.ok(), `character create failed: ${res.status()}`).toBeTruthy();
-    const characterId = (await res.json()).id as string;
+    // A spell typed by hand.
+    await drawer.getByLabel('New spell name').fill('Moonlit Ward');
+    await drawer.getByLabel('New spell level').fill('1');
+    await drawer.getByRole('button', { name: 'Add spell', exact: true }).click();
+    await expect(
+      drawer.getByTestId('spell-group-level-1').getByTestId('drawer-spell-Moonlit Ward')
+    ).toBeVisible();
 
-    await page.goto(`/characters/${characterId}`);
-    await expect(page.getByRole('heading', { name: 'Mirella Spellweave' })).toBeVisible();
+    // Guiding Bolt is on the Cleric list only, so it comes from the catalog search.
+    await expect(drawer.getByTestId('drawer-spell-Magic Missile')).toBeVisible();
+    await expect(drawer.getByTestId('drawer-spell-Guiding Bolt')).toBeHidden();
+    await drawer.getByPlaceholder('Search the catalog to add a spell…').fill('Guiding Bolt');
+    await drawer.getByRole('button', { name: 'Add Guiding Bolt', exact: true }).click();
+    await expect(toggle(drawer, 'Guiding Bolt')).toHaveAttribute('aria-pressed', 'true');
 
-    // Spells live on the Spells & Details tab.
-    await page.getByRole('tab', { name: 'Spells & Details' }).click();
-    await expect(page.getByText('Cantrips & Prepared Spells')).toBeVisible();
+    // Magic Missile is on the Wizard list.
+    await toggle(drawer, 'Magic Missile').click();
+    await expect(toggle(drawer, 'Magic Missile')).toHaveAttribute('aria-pressed', 'true');
+    await expect(drawer.getByTestId('drawer-save-state')).toHaveText('Saved');
+    await closeDrawer(drawer);
 
-    // Add a free-typed level-1 spell (defaults to prepared).
-    await page.getByLabel('New spell name').fill('Shield');
-    await page.getByLabel('New spell level').fill('1');
-    await page.getByRole('button', { name: 'Add spell' }).click();
-    const shieldRow = page.getByTestId('spell-Shield');
-    await expect(shieldRow).toBeVisible();
-    await expect(shieldRow.getByTestId('prepared-yes')).toBeVisible();
+    for (const spell of ['Moonlit Ward', 'Guiding Bolt', 'Magic Missile']) {
+      await expect(page.getByTestId(`spell-${spell}`).getByTestId('prepared-yes')).toBeVisible();
+    }
 
-    // Toggle it un-prepared.
-    await page.getByRole('button', { name: 'Toggle prepared Shield' }).click();
-    await expect(shieldRow.getByTestId('prepared-no')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove Moonlit Ward' }).click();
+    await expect(page.getByTestId('spell-Moonlit Ward')).toBeHidden();
 
-    // Add a catalog-linked spell (Fireball is seeded in the SRD) — metadata autofills.
-    await page.getByPlaceholder('Search the catalog to add a spell…').fill('Fireball');
-    await page.getByRole('button', { name: 'Add Fireball', exact: true }).click();
-    const fireballRow = page.getByTestId('spell-Fireball');
-    await expect(fireballRow).toBeVisible();
-    // Fireball carries a Material component flag from the catalog.
-    await expect(fireballRow.getByTestId('flag-material')).toBeVisible();
-
-    // Remove the Shield.
-    await page.getByRole('button', { name: 'Remove Shield' }).click();
-    await expect(page.getByTestId('spell-Shield')).toBeHidden();
-
-    // Reload to prove the writes persisted (Fireball survives, Shield gone).
     await page.reload();
-    await page.getByRole('tab', { name: 'Spells & Details' }).click();
-    await expect(page.getByTestId('spell-Fireball')).toBeVisible();
-    await expect(page.getByTestId('spell-Shield')).toBeHidden();
+    await openSpellsTab(page);
+    await expect(page.getByTestId('spell-Guiding Bolt')).toBeVisible();
+    await expect(page.getByTestId('spell-Magic Missile')).toBeVisible();
+    await expect(page.getByTestId('spell-Moonlit Ward')).toBeHidden();
+  });
+
+  test('a Cleric prepares spells in quick succession and marks one always prepared', async ({
+    page,
+  }) => {
+    const picks = ['Bless', 'Command', 'Guiding Bolt', 'Healing Word'];
+    await registerAndLogin(page, 'spell-quick', 'Player One');
+    await openCaster(page, 'Brother Aldous', 'Cleric');
+
+    const drawer = await openDrawer(page);
+    await expect(drawer.getByTestId('preparation-change-rule')).toHaveText(
+      'Change your prepared spells when you finish a long rest'
+    );
+    // No waiting between the clicks: no toggle is disabled while a write is out.
+    for (const spell of picks) await toggle(drawer, spell).click();
+    await expect(drawer.getByTestId('drawer-prepared-count')).toHaveText(/^Prepared 4 \/ \d+$/);
+    await closeDrawer(drawer);
+
+    await page.reload();
+    await openSpellsTab(page);
+    for (const spell of picks) {
+      await expect(page.getByTestId(`spell-${spell}`).getByTestId('prepared-yes')).toBeVisible();
+    }
+    await expect(page.getByTestId('leveled-summary')).toHaveText(/^Prepared 4 \/ \d+$/);
+
+    // An always-prepared spell moves to its own group and leaves the count.
+    await openDrawer(page);
+    await drawer.getByRole('button', { name: 'Options for Bless', exact: true }).click();
+    await drawer.getByRole('menuitem', { name: 'Mark always prepared' }).click();
+    const alwaysBless = drawer.getByTestId('spell-group-always').getByTestId('drawer-spell-Bless');
+    await expect(alwaysBless).toBeVisible();
+    await expect(drawer.getByTestId('drawer-prepared-count')).toHaveText(/^Prepared 3 \/ \d+$/);
+    await closeDrawer(drawer);
+
+    await page.reload();
+    await openSpellsTab(page);
+    await expect(page.getByTestId('spell-Bless').getByTestId('prepared-locked')).toBeVisible();
+    await expect(page.getByTestId('leveled-summary')).toHaveText(/^Prepared 3 \/ \d+$/);
+    await openDrawer(page);
+    await expect(alwaysBless).toBeVisible();
+    await expect(drawer.getByTestId('drawer-prepared-count')).toHaveText(/^Prepared 3 \/ \d+$/);
   });
 });

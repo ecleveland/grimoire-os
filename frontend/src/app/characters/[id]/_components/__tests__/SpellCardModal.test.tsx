@@ -114,6 +114,16 @@ describe('SpellCardModal', () => {
     expect(screen.getByTestId('not-linked-hint')).toBeInTheDocument();
   });
 
+  it.each([
+    ['Yes', { prepared: true }],
+    ['Yes', { prepared: false, alwaysPrepared: true }],
+    ['No', { prepared: false }],
+  ])('reads Prepared as %s for %j (VEG-711)', (expected, flags) => {
+    render(<SpellCardModal entry={{ level: 1, name: 'Ward', ...flags }} onClose={() => {}} />);
+    const heading = screen.getByRole('heading', { name: 'Prepared' });
+    expect(heading.nextElementSibling).toHaveTextContent(expected);
+  });
+
   it('closes when the Escape key is pressed', async () => {
     const onClose = vi.fn();
     mockUseApiQuery.mockReturnValue({ data: makeSpell(), isLoading: false, isError: false });

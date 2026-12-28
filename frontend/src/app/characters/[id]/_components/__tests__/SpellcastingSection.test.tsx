@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SpellcastingSection from '../SpellcastingSection';
 import type { Character } from '@/lib/types';
 import { makeCharacter } from '@/test-utils/character';
+import { renderWithQueryClient } from '@/test-utils/query';
 
 // The section fetches /srd/classes to resolve the prepared/known allowance
 // (VEG-405). Mock just useApiQuery, leaving the rest of the query layer (used by
@@ -13,6 +14,14 @@ const mockUseApiQuery = vi.fn();
 vi.mock('@/lib/query', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/query')>()),
   useApiQuery: (path: string) => mockUseApiQuery(path),
+}));
+
+// The drawer's class list goes through the real query layer, so its requests
+// land here.
+const mockApiFetch = vi.fn();
+vi.mock('@/lib/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  apiFetch: (...args: unknown[]) => mockApiFetch(...args),
 }));
 
 // Stub the catalog picker so these tests don't hit the debounced network search
@@ -84,6 +93,8 @@ describe('SpellcastingSection', () => {
   beforeEach(() => {
     // Default: class list not yet resolved → no allowance indicator.
     mockUseApiQuery.mockReturnValue({ data: undefined });
+    mockApiFetch.mockReset();
+    mockApiFetch.mockResolvedValue({ data: [], total: 0, page: 1, lastPage: 1 });
   });
 
   describe('preparation limit indicator (VEG-405)', () => {
@@ -561,7 +572,7 @@ describe('SpellcastingSection', () => {
       return onPatch;
     };
 
-    it('shows the spell panel and add form for an owner with no spells', () => {
+    it('shows the spell panel and fallback add form for an owner with no spells', () => {
       renderOwner({ spells: [] });
       expect(screen.getByText('Cantrips & Prepared Spells')).toBeInTheDocument();
       expect(screen.getByTestId('add-spell-form')).toBeInTheDocument();
@@ -671,6 +682,146 @@ describe('SpellcastingSection', () => {
       expect(screen.getByRole('button', { name: 'Remove Shield' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Toggle prepared Shield' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Add spell' })).toBeDisabled();
+    });
+  });
+
+  describe('spell drawer button and fallback form (VEG-711)', () => {
+    const CASTER = {
+      id: 'wizard',
+      name: 'Wizard',
+      spellcasting: { ability: 'Intelligence', cantripsKnown: { 5: 4 }, preparedSpells: { 5: 9 } },
+    };
+    const renderEditor = (over: Partial<Character> = {}, isSaving = false) =>
+      renderWithQueryClient(
+        <SpellcastingSection
+          character={{ ...baseCharacter, ...over }}
+          editable
+          onPatch={vi.fn()}
+          isSaving={isSaving}
+        />
+      );
+    const manageButton = () => screen.queryByRole('button', { name: 'Manage spells' });
+
+    it('shows the button and no add form for an editor whose class casts', () => {
+      mockUseApiQuery.mockReturnValue({ data: [CASTER] });
+      renderEditor();
+      expect(manageButton()).toBeEnabled();
+      expect(screen.getByTestId('manage-spells')).toBe(manageButton());
+      expect(screen.queryByTestId('add-spell-form')).toBeNull();
+      // The table keeps its own Remove button.
+      expect(screen.getByRole('button', { name: 'Remove Shield' })).toBeInTheDocument();
+    });
+
+    it('disables the button while a write is in flight', () => {
+      mockUseApiQuery.mockReturnValue({ data: [CASTER] });
+      renderEditor({}, true);
+      expect(manageButton()).toBeDisabled();
+    });
+
+    it('shows neither to a read-only viewer', () => {
+      mockUseApiQuery.mockReturnValue({ data: [CASTER] });
+      render(<SpellcastingSection character={baseCharacter} />);
+      expect(screen.getByTestId('prep-summary')).toBeInTheDocument();
+      expect(manageButton()).toBeNull();
+      expect(screen.queryByTestId('add-spell-form')).toBeNull();
+    });
+
+    it.each([
+      ['the class does not resolve', { data: [] }],
+      ['the class has no spellcasting data', { data: [{ id: 'wizard', name: 'Wizard' }] }],
+      ['the class list failed to load', { data: undefined, isPending: false, isError: true }],
+    ])('falls back to the add form when %s', (_label, query) => {
+      mockUseApiQuery.mockReturnValue(query);
+      renderEditor();
+      expect(manageButton()).toBeNull();
+      expect(screen.getByTestId('add-spell-form')).toBeInTheDocument();
+    });
+
+    it('shows neither while the class list is loading', () => {
+      mockUseApiQuery.mockReturnValue({ data: undefined, isPending: true });
+      renderEditor();
+      expect(screen.getByText('Cantrips & Prepared Spells')).toBeInTheDocument();
+      expect(manageButton()).toBeNull();
+      expect(screen.queryByTestId('add-spell-form')).toBeNull();
+    });
+
+    it('opens the drawer, and closing it hands focus back to the button', async () => {
+      const user = userEvent.setup();
+      mockUseApiQuery.mockReturnValue({ data: [CASTER] });
+      renderEditor();
+      expect(screen.queryByTestId('spell-drawer')).toBeNull();
+      expect(mockApiFetch).not.toHaveBeenCalled();
+
+      await user.click(manageButton()!);
+      const drawer = screen.getByRole('dialog', { name: 'Manage spells' });
+      expect(within(drawer).getByTestId('drawer-spell-Shield')).toBeInTheDocument();
+      // The form lives at the foot of the drawer now.
+      expect(within(drawer).getByTestId('add-spell-form')).toBeInTheDocument();
+
+      await user.click(within(drawer).getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByTestId('spell-drawer')).toBeNull());
+      expect(manageButton()).toHaveFocus();
+    });
+
+    it.each([
+      ['the highest stored slot level', baseCharacter.spellSlots, null, 3],
+      ['a computed level above the stored ones', baseCharacter.spellSlots, { 1: 4, 5: 1 }, 5],
+      ['0 with no slots', [], null, 0],
+    ])('asks for spells up to %s', async (_label, spellSlots, maxByLevel, expected) => {
+      const user = userEvent.setup();
+      mockUseApiQuery.mockReturnValue({ data: [CASTER] });
+      renderEditor({
+        spellSlots,
+        computed: {
+          ...baseCharacter.computed,
+          spellSlots: maxByLevel && { caster: 'full', maxByLevel },
+        },
+      });
+      await user.click(manageButton()!);
+      expect(mockApiFetch).toHaveBeenCalledWith(
+        `/srd/spells?class=Wizard&maxLevel=${expected}&limit=100&page=1`
+      );
+    });
+  });
+
+  describe('always-prepared rows (VEG-711)', () => {
+    // `prepared` is off on purpose: the sheet has to read both flags.
+    const granted = {
+      ...baseCharacter,
+      spells: [
+        { level: 1, name: 'Bless', prepared: false, alwaysPrepared: true },
+        { level: 0, name: 'Light', alwaysPrepared: true },
+        { level: 1, name: 'Shield', prepared: true },
+      ],
+    };
+
+    it.each([
+      ['an editor', true],
+      ['a viewer', false],
+    ])('shows %s a lock with no toggle', (_label, editable) => {
+      render(
+        editable ? (
+          <SpellcastingSection character={granted} editable onPatch={vi.fn()} isSaving={false} />
+        ) : (
+          <SpellcastingSection character={granted} />
+        )
+      );
+      for (const name of ['Bless', 'Light']) {
+        const spellRow = within(screen.getByTestId(`spell-${name}`));
+        expect(spellRow.getByTestId('prepared-locked')).toHaveAccessibleName('Always prepared');
+        expect(spellRow.queryByRole('button', { name: /^Toggle prepared/ })).toBeNull();
+        expect(spellRow.queryByTestId(/^prepared-(yes|no)$/)).toBeNull();
+      }
+      const shield = within(screen.getByTestId('spell-Shield'));
+      expect(shield.getByTestId('prepared-yes')).toBeInTheDocument();
+      expect(shield.queryByTestId('prepared-locked')).toBeNull();
+    });
+
+    it('leaves the Remove button on a locked row', () => {
+      render(
+        <SpellcastingSection character={granted} editable onPatch={vi.fn()} isSaving={false} />
+      );
+      expect(screen.getByRole('button', { name: 'Remove Bless' })).toBeEnabled();
     });
   });
 

@@ -2,6 +2,7 @@
 
 import type { SpellEntry, SrdSpell } from '@/lib/types';
 import { useApiQuery } from '@/lib/query';
+import { isPrepared } from '@/lib/character-spells';
 import { levelLabel } from '@/lib/spell-constants';
 import Modal from '@/components/Modal';
 import Badge from '@/components/Badge';
@@ -160,7 +161,7 @@ function FreeTypedSpellCard({
         <div>
           <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">Prepared</h3>
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            {entry.level === 0 ? 'Cantrip' : entry.prepared ? 'Yes' : 'No'}
+            {entry.level === 0 ? 'Cantrip' : isPrepared(entry) ? 'Yes' : 'No'}
           </p>
         </div>
       </div>

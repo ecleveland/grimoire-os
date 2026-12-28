@@ -1,14 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import type { Character, SpellEntry, SrdClass, SrdSpell } from '@/lib/types';
+import type { Character, SpellEntry, SrdClass } from '@/lib/types';
 import { formatModifier } from './utils';
 import { resolvePlayControls, type PlayControlProps } from './useCharacterMutation';
 import { togglePip } from '@/lib/character-play';
-import { clampIntToRange } from '@/lib/form-helpers';
 import { resolveSpellSlotView, writeSlotUsed } from '@/lib/spell-slot-view';
 import {
   addSpellEntry,
+  isPrepared,
   removeSpellEntryAt,
   spellPreparationSummary,
   togglePreparedAt,
@@ -16,27 +16,21 @@ import {
 } from '@/lib/character-spells';
 import { useApiQuery } from '@/lib/query';
 import { resolveClass } from '@/lib/class-selection';
-import SrdSpellSearch from '@/components/SrdSpellSearch';
+import SpellAddForm from './SpellAddForm';
 import SpellCardModal from './SpellCardModal';
+import SpellDrawer from './SpellDrawer';
+import { PreparedLock, SpellFlags } from './SpellDrawerRow';
 
 type SpellcastingSectionProps = { character: Character } & PlayControlProps;
-
-const MAX_SPELL_LEVEL = 9;
-
-const textInputClass =
-  'px-2 py-1 text-sm rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white';
 
 export default function SpellcastingSection(props: SpellcastingSectionProps) {
   const { character } = props;
   const { editable, patch, isSaving } = resolvePlayControls(props);
 
-  // Add-spell form drafts (a free-typed entry; the catalog picker adds directly).
-  const [addName, setAddName] = useState('');
-  const [addLevel, setAddLevel] = useState('1');
-
   // Spell-card popover (VEG-413): the entry whose detail card is open, or null.
   // Read-only — available to owner and viewer alike.
   const [selectedSpell, setSelectedSpell] = useState<SpellEntry | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   // Resolve the class's spellcasting progression to show the prepared/known
   // budget (VEG-405). The list is cached and shared with the guided builder;
@@ -101,6 +95,13 @@ export default function SpellcastingSection(props: SpellcastingSectionProps) {
       )
     : null;
 
+  // An editor manages spells in the drawer when the class has spellcasting data.
+  // Otherwise the card keeps the add form, which waits for the class list so it
+  // does not flash before the button appears.
+  const canManage = editable && !!classSpellcasting;
+  const showAddForm = editable && !canManage && !classesQuery.isPending;
+  const maxLevel = Math.max(0, ...slotViews.map(slot => slot.level));
+
   const hasSpellSlots = slotViews.length > 0;
   const hasSpells = storedSpells.length > 0;
   // Show the spells card when there are spells, the owner can add them, or there
@@ -110,20 +111,6 @@ export default function SpellcastingSection(props: SpellcastingSectionProps) {
   const removeSpell = (index: number) => patch({ spells: removeSpellEntryAt(storedSpells, index) });
   const togglePrepared = (index: number) =>
     patch({ spells: togglePreparedAt(storedSpells, index) });
-
-  const addCatalogSpell = (spell: SrdSpell) => {
-    patch({ spells: addSpellEntry(storedSpells, toSpellEntry(spell)) });
-  };
-
-  const addFreeSpell = () => {
-    const name = addName.trim();
-    if (!name) return;
-    const level = clampIntToRange(addLevel, 0, MAX_SPELL_LEVEL);
-    const entry: SpellEntry = { level, name, prepared: level > 0 };
-    patch({ spells: addSpellEntry(storedSpells, entry) });
-    setAddName('');
-    setAddLevel('1');
-  };
 
   return (
     <div className="space-y-4">
@@ -287,30 +274,32 @@ export default function SpellcastingSection(props: SpellcastingSectionProps) {
                     className="text-gray-700 dark:text-gray-300 border-b border-gray-100 dark:border-gray-700 last:border-0"
                   >
                     <td className="text-center py-0.5">
-                      {spell.level === 0 ? (
+                      {spell.alwaysPrepared ? (
+                        <PreparedLock testId="prepared-locked" />
+                      ) : spell.level === 0 ? (
                         <span className="text-gray-400" aria-label="Cantrip (always prepared)">
                           —
                         </span>
                       ) : editable ? (
                         <button
                           type="button"
-                          data-testid={spell.prepared ? 'prepared-yes' : 'prepared-no'}
+                          data-testid={isPrepared(spell) ? 'prepared-yes' : 'prepared-no'}
                           aria-label={`Toggle prepared ${spell.name}`}
-                          aria-pressed={!!spell.prepared}
+                          aria-pressed={isPrepared(spell)}
                           disabled={isSaving}
                           onClick={() => togglePrepared(index)}
                           className={`inline-block w-3 h-3 rounded-sm disabled:opacity-50 ${
-                            spell.prepared
+                            isPrepared(spell)
                               ? 'bg-indigo-600 dark:bg-indigo-400'
                               : 'border border-gray-400 dark:border-gray-500'
                           }`}
                         />
                       ) : (
                         <span
-                          data-testid={spell.prepared ? 'prepared-yes' : 'prepared-no'}
-                          aria-label={spell.prepared ? 'Prepared' : 'Not prepared'}
+                          data-testid={isPrepared(spell) ? 'prepared-yes' : 'prepared-no'}
+                          aria-label={isPrepared(spell) ? 'Prepared' : 'Not prepared'}
                           className={`inline-block w-3 h-3 rounded-sm ${
-                            spell.prepared
+                            isPrepared(spell)
                               ? 'bg-indigo-600 dark:bg-indigo-400'
                               : 'border border-gray-400 dark:border-gray-500'
                           }`}
@@ -335,23 +324,7 @@ export default function SpellcastingSection(props: SpellcastingSectionProps) {
                       {spell.range ?? '—'}
                     </td>
                     <td className="text-center py-0.5">
-                      <span className="inline-flex gap-1 font-semibold text-indigo-600 dark:text-indigo-400">
-                        {spell.concentration && (
-                          <abbr title="Concentration" data-testid="flag-concentration">
-                            C
-                          </abbr>
-                        )}
-                        {spell.ritual && (
-                          <abbr title="Ritual" data-testid="flag-ritual">
-                            R
-                          </abbr>
-                        )}
-                        {spell.material && (
-                          <abbr title="Material" data-testid="flag-material">
-                            M
-                          </abbr>
-                        )}
-                      </span>
+                      <SpellFlags spell={spell} />
                     </td>
                     <td className="py-0.5 text-gray-500 dark:text-gray-400">{spell.notes ?? ''}</td>
                     {editable && (
@@ -373,50 +346,38 @@ export default function SpellcastingSection(props: SpellcastingSectionProps) {
             </table>
           )}
 
-          {/* Add-spell form (owner only) */}
-          {editable && (
-            <div data-testid="add-spell-form" className="mt-3 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  aria-label="New spell name"
-                  placeholder="Spell name"
-                  value={addName}
-                  disabled={isSaving}
-                  onChange={e => setAddName(e.target.value)}
-                  className={`flex-1 min-w-[8rem] ${textInputClass}`}
-                />
-                <label
-                  htmlFor="add-spell-level"
-                  className="text-xs text-gray-500 dark:text-gray-400"
-                >
-                  Lv
-                </label>
-                <input
-                  id="add-spell-level"
-                  type="number"
-                  min={0}
-                  max={MAX_SPELL_LEVEL}
-                  aria-label="New spell level"
-                  value={addLevel}
-                  disabled={isSaving}
-                  onChange={e => setAddLevel(e.target.value)}
-                  className={`w-16 ${textInputClass}`}
-                />
+          {canManage && (
+            <>
+              <div className="mt-3 flex justify-center">
                 <button
                   type="button"
-                  onClick={addFreeSpell}
-                  disabled={isSaving || addName.trim() === ''}
-                  className="px-3 py-1 text-xs font-medium rounded bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
+                  data-testid="manage-spells"
+                  onClick={() => setDrawerOpen(true)}
+                  disabled={isSaving}
+                  className="px-3 py-1.5 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 disabled:opacity-50 transition-colors"
                 >
-                  Add spell
+                  Manage spells
                 </button>
               </div>
-              <SrdSpellSearch
-                onSelect={addCatalogSpell}
-                disabled={isSaving}
-                placeholder="Search the catalog to add a spell…"
+              {/* Inside the card, because the page column's spacing would put a
+                  margin on the full-screen overlay. */}
+              <SpellDrawer
+                character={character}
+                classData={resolvedClass}
+                maxLevel={maxLevel}
+                open={drawerOpen}
+                onClose={() => setDrawerOpen(false)}
               />
-            </div>
+            </>
+          )}
+          {showAddForm && (
+            <SpellAddForm
+              onAddCatalog={spell =>
+                patch({ spells: addSpellEntry(storedSpells, toSpellEntry(spell)) })
+              }
+              onAddFree={entry => patch({ spells: addSpellEntry(storedSpells, entry) })}
+              disabled={isSaving}
+            />
           )}
         </div>
       )}

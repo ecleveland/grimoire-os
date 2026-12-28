@@ -135,6 +135,35 @@ describe('useCharacterWriteQueue', () => {
     expect(mockToastError).not.toHaveBeenCalled();
   });
 
+  it('merges the response into the cached character before the refetch lands (VEG-711)', async () => {
+    mockApiFetch.mockResolvedValue(makeCharacter({ version: 8, heroicInspiration: true }));
+    const { result, client } = renderQueue(makeCharacter({ version: 7 }));
+    // GET returns a wider shape than PATCH, so a key only GET has must survive.
+    client.setQueryData(KEY, { ...makeCharacter({ version: 7 }), detailOnly: 'kept' });
+
+    act(() => result.current.change(true));
+    await act(() => result.current.flush());
+
+    expect(client.getQueryData(KEY)).toMatchObject({
+      version: 8,
+      heroicInspiration: true,
+      detailOnly: 'kept',
+    });
+    // A cache write clears the invalidated mark, so the merge has to come first.
+    expect(client.getQueryState(KEY)?.isInvalidated).toBe(true);
+  });
+
+  it('leaves an empty cache empty after a successful write (VEG-711)', async () => {
+    mockApiFetch.mockResolvedValue(makeCharacter({ version: 8 }));
+    const { result, client } = renderQueue(makeCharacter({ version: 7 }));
+
+    act(() => result.current.change(true));
+    await act(() => result.current.flush());
+
+    expect(result.current.status).toBe('saved');
+    expect(client.getQueryData(KEY)).toBeUndefined();
+  });
+
   it('logs a failed refetch after a successful write and keeps the saved status', async () => {
     mockApiFetch.mockResolvedValue(makeCharacter({ version: 8 }));
     const { result, invalidate } = renderQueue(makeCharacter());

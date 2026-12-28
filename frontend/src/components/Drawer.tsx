@@ -59,6 +59,8 @@ export default function Drawer({ open, onClose, label, header, children, testId 
     if (!open) return undefined;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // A control inside the drawer, such as an open menu, already used this Escape.
+        if (e.defaultPrevented) return;
         e.preventDefault();
         onClose();
       }

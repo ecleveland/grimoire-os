@@ -2,7 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api';
-import { invalidateApiPath } from '@/lib/query';
+import { apiQueryKey, invalidateApiPath } from '@/lib/query';
 import { useOptimisticPatch } from '@/lib/use-optimistic-patch';
 import type { Character } from '@/lib/types';
 
@@ -101,19 +101,21 @@ export function resolvePlayControls(props: PlayControlProps): ResolvedPlayContro
  * Single write path for every quick-action on the sheet. One mutation instance
  * is shared across all controls so `isSaving` serializes writes: because each
  * control derives its next state from the current `character` prop (which only
- * updates after a successful write refetches the query), disabling while a write
- * is in flight prevents two clicks racing the same `expectedVersion`.
+ * updates once a successful write merges its response into the cached query),
+ * disabling while a write is in flight prevents two clicks racing the same
+ * `expectedVersion`.
  */
 export function useCharacterMutation(character: Character): CharacterMutation {
   const queryClient = useQueryClient();
   const path = `/characters/${character.id}`;
 
   // The sheet reads this same `/characters/:id` query, so a successful write
-  // refetches it and the new stored state and bumped version flow back down
-  // before the next write. A failed reload would leave `character.version`
-  // stale and trigger a spurious 409 on the next write, so it goes to the
-  // console. `useOptimisticPatch` owns the 409 rule: refetch, then ask the
-  // player to retry.
+  // merges the response into it and the new stored state and bumped version flow
+  // back down before the next write. It is a merge because GET returns more
+  // fields than PATCH does, and it comes before the invalidate because a cache
+  // write clears the invalidated mark. The refetch then brings in the fields
+  // PATCH leaves out, and a failed one goes to the console. `useOptimisticPatch`
+  // owns the 409 rule: refetch, then ask the player to retry.
   const mutation = useOptimisticPatch<Character, CharacterPatch>(
     fields =>
       apiFetch<Character>(path, {
@@ -124,10 +126,14 @@ export function useCharacterMutation(character: Character): CharacterMutation {
       path,
       conflictMessage: CHARACTER_CONFLICT_MESSAGE,
       errorMessage: 'Failed to update character',
-      onSuccess: () =>
+      onSuccess: updated => {
+        queryClient.setQueryData<Character>(apiQueryKey(path), old =>
+          old ? { ...old, ...updated } : old
+        );
         void invalidateApiPath(queryClient, path).catch(err =>
           console.error('Failed to refetch character after write:', err)
-        ),
+        );
+      },
     }
   );
 
