@@ -664,7 +664,207 @@ describe('useWriteQueue', () => {
     });
   });
 
-  it('keeps change, flush and retry stable across renders', async () => {
+  describe('flush result (VEG-711)', () => {
+    /** Flushes and collects the result once the promise settles. */
+    function flushInto(result: { current: { flush: () => Promise<boolean> } }) {
+      const settled = vi.fn();
+      act(() => {
+        void result.current.flush().then(settled);
+      });
+      return settled;
+    }
+
+    it('resolves true when nothing was pending', async () => {
+      const { result } = renderQueue();
+
+      const settled = flushInto(result);
+      await act(async () => {});
+
+      expect(settled).toHaveBeenCalledWith(true);
+    });
+
+    it('resolves true once the write lands', async () => {
+      const { send, writes } = controlledSend();
+      const { result } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      const settled = flushInto(result);
+      await act(async () => writes[0].resolve({ version: 2 }));
+
+      expect(settled).toHaveBeenCalledWith(true);
+    });
+
+    it('resolves false when the write fails', async () => {
+      const { send, writes } = controlledSend();
+      const { result } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      const settled = flushInto(result);
+      await act(async () => writes[0].reject(new Error('boom')));
+
+      expect(settled).toHaveBeenCalledWith(false);
+    });
+
+    it('resolves true after a conflict, which leaves nothing unsent', async () => {
+      const { send, writes } = controlledSend();
+      const { result } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      const settled = flushInto(result);
+      await act(async () => writes[0].reject(CONFLICT));
+
+      expect(settled).toHaveBeenCalledWith(true);
+    });
+  });
+
+  describe('discard (VEG-711)', () => {
+    it('restores the saved value and never sends the change', async () => {
+      const { send } = controlledSend();
+      const { result } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      act(() => result.current.discard());
+
+      expect(result.current.value).toEqual(['a']);
+      expect(result.current.status).toBe('idle');
+      await advance(5000);
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('clears a failed write, so retry and unmount send nothing', async () => {
+      const { send, writes } = controlledSend();
+      const { result, unmount } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      await advance(400);
+      await act(async () => writes[0].reject(new Error('boom')));
+      act(() => result.current.discard());
+
+      expect(result.current.value).toEqual(['a']);
+      expect(result.current.status).toBe('idle');
+      expect(result.current.error).toBeUndefined();
+      act(() => result.current.retry());
+      unmount();
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('restores the last value the server accepted when the props lag behind', async () => {
+      const { send, writes } = controlledSend();
+      const { result } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      await advance(400);
+      await act(async () => writes[0].resolve({ version: 2 }));
+      act(() => result.current.change(['c']));
+      act(() => result.current.discard());
+
+      expect(result.current.value).toEqual(['b']);
+    });
+
+    it('takes a saved value and version that arrived while dirty', async () => {
+      const { send } = controlledSend();
+      const { result, rerender, props } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      rerender({ ...props, value: ['x'], version: 6 });
+      act(() => result.current.discard());
+      expect(result.current.value).toEqual(['x']);
+
+      act(() => result.current.change(['y']));
+      await advance(400);
+      expect(send).toHaveBeenCalledWith(['y'], 6, ORDINARY);
+    });
+
+    it('follows a write in flight that lands, because the server now holds its value', async () => {
+      const { send, writes } = controlledSend();
+      const { result } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      await advance(400);
+      act(() => result.current.change(['c']));
+      act(() => result.current.discard());
+      expect(result.current.value).toEqual(['a']);
+      expect(result.current.status).toBe('idle');
+
+      await act(async () => writes[0].resolve({ version: 2 }));
+      expect(result.current.value).toEqual(['b']);
+      expect(result.current.status).toBe('idle');
+      await advance(5000);
+      expect(send).toHaveBeenCalledTimes(1);
+
+      // The queue is not stuck, and the next write carries the new version.
+      act(() => result.current.change(['d']));
+      await advance(400);
+      expect(send).toHaveBeenLastCalledWith(['d'], 2, ORDINARY);
+    });
+
+    it('stays clean when a write in flight fails after the discard', async () => {
+      const { send, writes } = controlledSend();
+      const onError = vi.fn();
+      const { result } = renderQueue({ send, onError });
+
+      act(() => result.current.change(['b']));
+      await advance(400);
+      act(() => result.current.discard());
+      const settled = vi.fn();
+      act(() => {
+        void result.current.flush().then(settled);
+      });
+      await act(async () => writes[0].reject(new Error('boom')));
+
+      expect(settled).toHaveBeenCalledWith(true);
+      expect(result.current.value).toEqual(['a']);
+      expect(result.current.status).toBe('idle');
+      expect(onError).not.toHaveBeenCalled();
+      act(() => result.current.retry());
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends a change made after the discard once the write in flight returns', async () => {
+      const { send, writes } = controlledSend();
+      const { result } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      await advance(400);
+      act(() => result.current.discard());
+      act(() => result.current.change(prev => [...prev, 'z']));
+      await act(async () => writes[0].resolve({ version: 2 }));
+
+      expect(send).toHaveBeenLastCalledWith(['a', 'z'], 2, ORDINARY);
+      await act(async () => writes[1].resolve({ version: 3 }));
+      expect(result.current.value).toEqual(['a', 'z']);
+      expect(result.current.status).toBe('saved');
+    });
+
+    it('keeps a change made after the discard when the write in flight fails', async () => {
+      const { send, writes } = controlledSend();
+      const { result } = renderQueue({ send });
+
+      act(() => result.current.change(['b']));
+      await advance(400);
+      act(() => result.current.discard());
+      act(() => result.current.change(['z']));
+      await act(async () => writes[0].reject(new Error('boom')));
+
+      expect(result.current.value).toEqual(['z']);
+      expect(result.current.status).toBe('error');
+      await advance(400);
+      expect(send).toHaveBeenLastCalledWith(['z'], 1, ORDINARY);
+    });
+
+    it('does nothing to a clean queue', () => {
+      const { send } = controlledSend();
+      const { result } = renderQueue({ send });
+
+      act(() => result.current.discard());
+
+      expect(result.current.value).toEqual(['a']);
+      expect(result.current.status).toBe('idle');
+      expect(send).not.toHaveBeenCalled();
+    });
+  });
+
+  it('keeps change, flush, retry and discard stable across renders', async () => {
     const { send, writes } = controlledSend();
     const { result } = renderQueue({ send });
     const first = result.current;
@@ -676,5 +876,6 @@ describe('useWriteQueue', () => {
     expect(result.current.change).toBe(first.change);
     expect(result.current.flush).toBe(first.flush);
     expect(result.current.retry).toBe(first.retry);
+    expect(result.current.discard).toBe(first.discard);
   });
 });

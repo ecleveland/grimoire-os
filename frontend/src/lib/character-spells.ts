@@ -45,9 +45,167 @@ export function removeSpellEntryAt(spells: SpellEntry[], index: number): SpellEn
   return spells.filter((_, i) => i !== index);
 }
 
-/** Flip the `prepared` flag of the entry at `index` (absent counts as false). */
+/** True when the entry is prepared, either by choice or always. */
+export function isPrepared(entry: SpellEntry): boolean {
+  return Boolean(entry.prepared || entry.alwaysPrepared);
+}
+
+/**
+ * Flip the `prepared` flag of the entry at `index` (absent counts as false). An
+ * always-prepared entry stays as it is.
+ */
 export function togglePreparedAt(spells: SpellEntry[], index: number): SpellEntry[] {
-  return spells.map((s, i) => (i === index ? { ...s, prepared: !s.prepared } : s));
+  return spells.map((s, i) =>
+    i === index && !s.alwaysPrepared ? { ...s, prepared: !s.prepared } : s
+  );
+}
+
+/**
+ * Index of the character's entry for a catalog spell, or -1. An entry linked to
+ * the spell wins wherever it sits. Failing that, an unlinked entry matches on
+ * level and on name, ignoring case and surrounding whitespace. An entry linked
+ * to a different spell never matches by name, so a homebrew spell and its SRD
+ * namesake stay apart.
+ */
+export function findSpellEntryIndex(
+  spells: SpellEntry[],
+  spell: Pick<SrdSpell, 'id' | 'name' | 'level'>
+): number {
+  const linked = spells.findIndex(s => s.spellId === spell.id);
+  if (linked !== -1) return linked;
+  const name = normalizeName(spell.name);
+  return spells.findIndex(
+    s => !s.spellId && s.level === spell.level && normalizeName(s.name) === name
+  );
+}
+
+function normalizeName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
+ * Give the character a catalog spell. An entry it already has becomes prepared,
+ * or stays as it is for a cantrip, which needs no preparing. An entry with no
+ * catalog link also gets the link and the catalog's fields, and keeps what only
+ * the entry holds, such as its notes and the always-prepared mark. Otherwise the
+ * spell is appended through `toSpellEntry`.
+ */
+export function prepareSpell(spells: SpellEntry[], spell: SrdSpell): SpellEntry[] {
+  const index = findSpellEntryIndex(spells, spell);
+  if (index === -1) return addSpellEntry(spells, toSpellEntry(spell));
+  return spells.map((s, i) => {
+    if (i !== index) return s;
+    const prepared = s.level > 0 || Boolean(s.prepared);
+    if (!s.spellId) return { ...s, ...toSpellEntry(spell), prepared };
+    return s.level > 0 ? { ...s, prepared } : s;
+  });
+}
+
+/**
+ * Take a spell off the character. A leveled entry with notes stays in the list
+ * unprepared, so the player keeps what they wrote. `keepEntry` keeps every
+ * leveled entry that way, for a class whose entries are its spellbook. Any other
+ * entry is removed, cantrips included. An always-prepared entry stays as it is.
+ */
+export function unprepareSpellAt(
+  spells: SpellEntry[],
+  index: number,
+  options: { keepEntry?: boolean } = {}
+): SpellEntry[] {
+  const entry = spells[index];
+  if (!entry || entry.alwaysPrepared) return [...spells];
+  if (entry.level > 0 && (options.keepEntry || entry.notes?.trim())) {
+    return spells.map((s, i) => (i === index ? { ...s, prepared: false } : s));
+  }
+  return removeSpellEntryAt(spells, index);
+}
+
+/**
+ * Mark or unmark the entry at `index` as always prepared. Marking also sets
+ * `prepared`, because every always-prepared entry carries both flags. Unmarking
+ * drops the key and leaves the spell prepared.
+ */
+export function setAlwaysPreparedAt(
+  spells: SpellEntry[],
+  index: number,
+  on: boolean
+): SpellEntry[] {
+  return spells.map((s, i) => {
+    if (i !== index) return s;
+    if (on) return { ...s, prepared: true, alwaysPrepared: true };
+    const next = { ...s };
+    delete next.alwaysPrepared;
+    return next;
+  });
+}
+
+/** One spell in the drawer: a class spell, a character's entry, or both joined. */
+export interface SpellDrawerRow {
+  /** Stable React key: the catalog spell's id, else `entry-${entryIndex}`. */
+  key: string;
+  name: string;
+  level: number;
+  /** The catalog row, when the class list has it. */
+  spell?: SrdSpell;
+  /** The character's entry, when there is one. */
+  entry?: SpellEntry;
+  /** Index into the stored array, set with `entry`. */
+  entryIndex?: number;
+}
+
+export interface SpellDrawerGroup {
+  id: 'always' | 'cantrips' | `level-${number}`;
+  label: string;
+  rows: SpellDrawerRow[];
+}
+
+/**
+ * Lay out the drawer: always-prepared spells first, then cantrips, then each
+ * spell level ascending, with rows sorted by name and empty groups left out.
+ * Every class spell gets one row, joined to the character's entry for it. Every
+ * entry the class list does not cover gets a row of its own, so nothing the
+ * character has goes missing. An entry joins one row only. When two class spells
+ * share its name and level, the first takes it.
+ */
+export function buildSpellDrawerGroups(
+  classSpells: SrdSpell[],
+  entries: SpellEntry[]
+): SpellDrawerGroup[] {
+  const joined = new Set<number>();
+  const rows: SpellDrawerRow[] = classSpells.map(spell => {
+    const row: SpellDrawerRow = { key: spell.id, name: spell.name, level: spell.level, spell };
+    const entryIndex = findSpellEntryIndex(entries, spell);
+    if (entryIndex === -1 || joined.has(entryIndex)) return row;
+    joined.add(entryIndex);
+    return { ...row, entry: entries[entryIndex], entryIndex };
+  });
+  entries.forEach((entry, entryIndex) => {
+    if (joined.has(entryIndex)) return;
+    // Two entries can carry the same `spellId`, so the index is the key here.
+    rows.push({
+      key: `entry-${entryIndex}`,
+      name: entry.name,
+      level: entry.level,
+      entry,
+      entryIndex,
+    });
+  });
+  rows.sort((a, b) => a.name.localeCompare(b.name));
+
+  const always = rows.filter(r => r.entry?.alwaysPrepared);
+  const rest = rows.filter(r => !r.entry?.alwaysPrepared);
+  const levels = [...new Set(rest.map(r => r.level))].sort((a, b) => a - b);
+
+  const groups: SpellDrawerGroup[] = [];
+  if (always.length > 0) groups.push({ id: 'always', label: 'Always prepared', rows: always });
+  for (const level of levels) {
+    groups.push({
+      id: level === 0 ? 'cantrips' : `level-${level}`,
+      label: level === 0 ? 'Cantrips' : `Level ${level}`,
+      rows: rest.filter(r => r.level === level),
+    });
+  }
+  return groups;
 }
 
 /** How a class gets its leveled spells: a fixed known list vs a prepared count. */

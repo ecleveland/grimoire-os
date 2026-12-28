@@ -28,10 +28,15 @@ export interface WriteQueue<T> {
   /** The working copy, which leads the saved value while changes are unsent. */
   value: T;
   change: (next: T | ((prev: T) => T)) => void;
-  /** Sends now and resolves once nothing is unsent or in flight, or a write fails. Never rejects. */
-  flush: () => Promise<void>;
+  /**
+   * Sends now. Resolves true once nothing is unsent or in flight, or false when
+   * a write failed and the copy still leads the saved value. Never rejects.
+   */
+  flush: () => Promise<boolean>;
   /** Sends the working copy again after a failed write. */
   retry: () => void;
+  /** Drops the unsent change and goes back to the saved value. */
+  discard: () => void;
   status: WriteQueueStatus;
   error: unknown;
 }
@@ -50,6 +55,10 @@ const DEFAULT_DELAY_MS = 400;
  * A failed write keeps the copy and waits for `retry` or the next change. A
  * conflict drops the unsent change and falls back to the saved value, which
  * the caller is expected to reload.
+ *
+ * `discard` cannot recall a write in flight. That write finishes on its own: if
+ * it lands, the copy takes the value it carried, because the server now holds
+ * it. If it fails, the queue stays clean and reports nothing.
  */
 export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
   const { value, version } = options;
@@ -65,8 +74,10 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
   const versionRef = useRef(version);
   const dirtyRef = useRef(false);
   const inFlightRef = useRef(false);
+  // True when `discard` ran during the write in flight.
+  const discardedRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const waitersRef = useRef<(() => void)[]>([]);
+  const waitersRef = useRef<((clean: boolean) => void)[]>([]);
   const mountedRef = useRef(true);
   const pageHiddenRef = useRef(false);
 
@@ -95,8 +106,18 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
   const settleWaiters = useCallback(() => {
     const waiters = waitersRef.current;
     waitersRef.current = [];
-    waiters.forEach(resolve => resolve());
+    waiters.forEach(resolve => resolve(!dirtyRef.current));
   }, []);
+
+  // A saved version that arrived while the queue was dirty was skipped by the
+  // resync, and a reload may bring the same props back, so the queue takes it here.
+  const resetToSaved = useCallback(() => {
+    dirtyRef.current = false;
+    clearTimer();
+    applyCopy(savedValueRef.current);
+    versionRef.current = Math.max(versionRef.current, savedVersionRef.current);
+    applyStatus('idle');
+  }, [applyCopy, applyStatus, clearTimer]);
 
   const sendNow = useCallback(() => {
     if (inFlightRef.current) return;
@@ -111,6 +132,7 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
     // in-flight flag stays set across the whole chain.
     const writeLoop = () => {
       dirtyRef.current = false;
+      discardedRef.current = false;
       const { send } = optionsRef.current;
       const sentValue = copyRef.current;
       const sentVersion = versionRef.current;
@@ -123,27 +145,28 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
       ).then(
         response => {
           versionRef.current = response.version;
+          // The props can lag behind the response, so a later reset uses this.
+          if (response.version > savedVersionRef.current) {
+            savedValueRef.current = sentValue;
+            savedVersionRef.current = response.version;
+          }
           if (dirtyRef.current) {
             writeLoop();
             return;
           }
           inFlightRef.current = false;
-          applyStatus('saved');
+          if (discardedRef.current) resetToSaved();
+          else applyStatus('saved');
           settleWaiters();
         },
         (err: unknown) => {
           inFlightRef.current = false;
           const { isConflict, onConflict, onError } = optionsRef.current;
           if (isConflict?.(err)) {
-            dirtyRef.current = false;
-            clearTimer();
-            applyCopy(savedValueRef.current);
-            // A saved version that arrived while the queue was dirty was skipped
-            // by the resync, and the reload may bring the same props back, so
-            // the queue takes it here.
-            versionRef.current = Math.max(versionRef.current, savedVersionRef.current);
-            applyStatus('idle');
+            resetToSaved();
             onConflict?.(err);
+          } else if (discardedRef.current && !dirtyRef.current) {
+            resetToSaved();
           } else {
             dirtyRef.current = true;
             applyStatus('error', err);
@@ -154,7 +177,7 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
       );
     };
     writeLoop();
-  }, [applyCopy, applyStatus, clearTimer, settleWaiters]);
+  }, [applyStatus, resetToSaved, settleWaiters]);
 
   const change = useCallback(
     (next: T | ((prev: T) => T)) => {
@@ -171,10 +194,10 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
     [applyCopy, clearTimer, sendNow]
   );
 
-  const flush = useCallback((): Promise<void> => {
+  const flush = useCallback((): Promise<boolean> => {
     clearTimer();
-    if (!dirtyRef.current && !inFlightRef.current) return Promise.resolve();
-    const drained = new Promise<void>(resolve => {
+    if (!dirtyRef.current && !inFlightRef.current) return Promise.resolve(true);
+    const drained = new Promise<boolean>(resolve => {
       waitersRef.current.push(resolve);
     });
     sendNow();
@@ -186,6 +209,11 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
     sendNow();
   }, [clearTimer, sendNow]);
 
+  const discard = useCallback(() => {
+    discardedRef.current = inFlightRef.current;
+    resetToSaved();
+  }, [resetToSaved]);
+
   const flushIfDirty = useCallback(() => {
     if (dirtyRef.current) void flush();
   }, [flush]);
@@ -194,8 +222,10 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
   // version has not fallen behind the queue's. A refetch that started before
   // the last write would otherwise snap the copy back to an older value.
   useEffect(() => {
-    savedValueRef.current = value;
-    savedVersionRef.current = version;
+    if (version >= savedVersionRef.current) {
+      savedValueRef.current = value;
+      savedVersionRef.current = version;
+    }
     if (dirtyRef.current || inFlightRef.current || version < versionRef.current) return;
     versionRef.current = version;
     applyCopy(value);
@@ -229,5 +259,5 @@ export function useWriteQueue<T>(options: WriteQueueOptions<T>): WriteQueue<T> {
     };
   }, [flushIfDirty]);
 
-  return { value: copy, change, flush, retry, status, error };
+  return { value: copy, change, flush, retry, discard, status, error };
 }

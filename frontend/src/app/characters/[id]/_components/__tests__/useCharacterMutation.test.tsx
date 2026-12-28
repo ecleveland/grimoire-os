@@ -154,6 +154,37 @@ describe('useCharacterMutation', () => {
     expect(mockToastError).not.toHaveBeenCalled();
   });
 
+  it('merges the response into the cached character before the refetch lands (VEG-711)', async () => {
+    mockApiFetch.mockResolvedValue(makeCharacter({ version: 8, heroicInspiration: true }));
+    const client = makeClient();
+    const key = ['api', '/characters/char-1'];
+    // GET returns a wider shape than PATCH, so a key only GET has must survive.
+    client.setQueryData(key, { ...makeCharacter({ version: 7 }), detailOnly: 'kept' });
+    const { result } = renderMutation(makeCharacter({ version: 7 }), client);
+
+    act(() => result.current.patch({ heroicInspiration: true }));
+
+    // A cache write clears the invalidated mark, so the merge has to come first.
+    await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
+    expect(client.getQueryData(key)).toEqual({
+      id: 'char-1',
+      version: 8,
+      heroicInspiration: true,
+      detailOnly: 'kept',
+    });
+  });
+
+  it('leaves an empty cache empty after a successful write (VEG-711)', async () => {
+    mockApiFetch.mockResolvedValue(makeCharacter({ version: 8 }));
+    const onSuccess = vi.fn();
+    const { result, client } = renderMutation(makeCharacter({ version: 7 }));
+
+    act(() => result.current.patch({ heroicInspiration: true }, { onSuccess }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(client.getQueryData(['api', '/characters/char-1'])).toBeUndefined();
+  });
+
   it('invalidates the snapshot list too, so a level-up auto-snapshot shows without a reload (VEG-644)', async () => {
     mockApiFetch.mockResolvedValue(makeCharacter({ version: 8 }));
     const client = makeClient();

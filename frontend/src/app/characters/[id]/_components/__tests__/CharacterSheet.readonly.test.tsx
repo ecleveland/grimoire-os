@@ -35,6 +35,15 @@ const character = makeCharacter({
   resources: [{ name: 'Second Wind', max: 1, used: 0, recharge: 'short' }],
 });
 
+// The character's class with spellcasting data, so the spell drawer button has
+// everything it needs except an owner.
+const casterClass = {
+  id: 'fighter',
+  name: 'Fighter',
+  features: [],
+  spellcasting: { ability: 'Wisdom', cantripsKnown: { 5: 2 }, preparedSpells: { 5: 4 } },
+};
+
 function renderSheet(isOwner: boolean) {
   return renderWithQueryClient(<CharacterSheet character={character} isOwner={isOwner} />);
 }
@@ -45,9 +54,10 @@ async function openSpellsTab() {
 
 beforeEach(() => {
   mockApiFetch.mockReset();
-  mockApiFetch.mockImplementation((path: string) =>
-    Promise.resolve(path.startsWith('/campaigns') ? { data: [] } : [])
-  );
+  mockApiFetch.mockImplementation((path: string) => {
+    if (path.startsWith('/campaigns')) return Promise.resolve({ data: [] });
+    return Promise.resolve(path === '/srd/classes' ? [casterClass] : []);
+  });
 });
 
 describe('CharacterSheet as a read-only viewer', () => {
@@ -71,7 +81,8 @@ describe('CharacterSheet as a read-only viewer', () => {
     expect(screen.getByRole('button', { name: 'Level 1 slot 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Toggle prepared Bless' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Bless' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add spell' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Manage spells' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add spell' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Equip Rope' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit Rope' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove Rope' })).toBeInTheDocument();
@@ -110,6 +121,10 @@ describe('CharacterSheet as a read-only viewer', () => {
 
     await openSpellsTab();
 
+    // The budget shows once the class has resolved, which is when an owner gets
+    // the drawer button.
+    expect(await screen.findByTestId('prep-summary')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /manage spells/i })).toBeNull();
     // The rows still render, read only.
     expect(screen.getByText('Bless')).toBeInTheDocument();
     expect(screen.getByText('Rope')).toBeInTheDocument();

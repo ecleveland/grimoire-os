@@ -36,15 +36,27 @@ test.describe('character sheet — spell-card popover', () => {
     await page.getByRole('tab', { name: 'Spells & Details' }).click();
     await expect(page.getByText('Cantrips & Prepared Spells')).toBeVisible();
 
-    // Catalog-linked spell (Fireball is seeded) — the picker sets its spellId.
-    await page.getByPlaceholder('Search the catalog to add a spell…').fill('Fireball');
-    await page.getByRole('button', { name: 'Add Fireball', exact: true }).click();
-    await expect(page.getByTestId('spell-Fireball')).toBeVisible();
+    // Both spells go in through the form at the foot of the spell drawer.
+    await page.getByRole('button', { name: 'Manage spells' }).click();
+    const drawer = page.getByTestId('spell-drawer');
 
-    // Free-typed spell — no catalog link.
-    await page.getByLabel('New spell name').fill('Homebrew Bolt');
-    await page.getByLabel('New spell level').fill('1');
-    await page.getByRole('button', { name: 'Add spell' }).click();
+    // Catalog-linked spell (Fireball is seeded). The picker sets its spellId.
+    await drawer.getByPlaceholder('Search the catalog to add a spell…').fill('Fireball');
+    await drawer.getByRole('button', { name: 'Add Fireball', exact: true }).click();
+    await expect(
+      drawer.getByRole('button', { name: 'Toggle Fireball', exact: true })
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // Free-typed spell, with no catalog link.
+    await drawer.getByLabel('New spell name').fill('Homebrew Bolt');
+    await drawer.getByLabel('New spell level').fill('1');
+    await drawer.getByRole('button', { name: 'Add spell', exact: true }).click();
+    await expect(drawer.getByTestId('drawer-spell-Homebrew Bolt')).toBeVisible();
+
+    // The drawer closes only once its writes have landed.
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(drawer).toBeHidden();
+    await expect(page.getByTestId('spell-Fireball')).toBeVisible();
     await expect(page.getByTestId('spell-Homebrew Bolt')).toBeVisible();
 
     // Open the catalog card → full SRD detail (description + casting stats).
