@@ -330,8 +330,6 @@ export interface SrdRace {
   age?: string;
   alignment?: string;
   sizeDescription?: string;
-  /** Present on the detail GET, which includes the race's subraces; the list omits them. */
-  subraces?: SrdSubrace[];
   source: string;
 }
 
@@ -342,16 +340,6 @@ export interface SrdSubclass extends ContentOwnership {
   description?: string;
   features?: ClassFeature[];
   spellList?: string[];
-  source: string;
-}
-
-export interface SrdSubrace {
-  id: string;
-  name: string;
-  raceId: string;
-  description?: string;
-  abilityBonuses?: Record<string, number>;
-  traits?: string[];
   source: string;
 }
 

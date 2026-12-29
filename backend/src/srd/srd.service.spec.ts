@@ -1211,11 +1211,10 @@ describe('SrdService', () => {
   });
 
   describe('findRace', () => {
-    it('includes subraces and traits relations', async () => {
+    it('includes only the traits relation (VEG-692)', async () => {
       prisma.race.findUnique.mockResolvedValue({
         id: '1',
         name: 'Elf',
-        subraces: [],
         traits: [],
       });
 
@@ -1224,7 +1223,6 @@ describe('SrdService', () => {
       expect(prisma.race.findUnique).toHaveBeenCalledWith({
         where: { id: '1' },
         include: {
-          subraces: true,
           traits: { orderBy: { name: 'asc' } },
         },
       });
@@ -1262,21 +1260,6 @@ describe('SrdService', () => {
         },
         orderBy: [{ name: 'asc' }, { contentSource: 'asc' }, { id: 'asc' }],
         include: { features: { orderBy: [{ level: 'asc' }, { name: 'asc' }] } },
-      });
-    });
-  });
-
-  // ── Subraces ────────────────────────────────────────
-
-  describe('searchSubraces', () => {
-    it('filters by raceId', async () => {
-      prisma.subrace.findMany.mockResolvedValue([]);
-
-      await service.searchSubraces('race-1');
-
-      expect(prisma.subrace.findMany).toHaveBeenCalledWith({
-        where: { raceId: 'race-1' },
-        orderBy: { name: 'asc' },
       });
     });
   });
@@ -1702,18 +1685,6 @@ describe('SrdService', () => {
     });
   });
 
-  describe('findSubrace', () => {
-    it('returns subrace by id', async () => {
-      const subrace = { id: '1', name: 'High Elf' };
-      prisma.subrace.findUnique.mockResolvedValue(subrace);
-
-      const result = await service.findSubrace('1');
-
-      expect(prisma.subrace.findUnique).toHaveBeenCalledWith({ where: { id: '1' } });
-      expect(result).toEqual(subrace);
-    });
-  });
-
   describe('findBackground', () => {
     it('returns background by id with features and origin feat included, scoped to the global catalog for anonymous callers', async () => {
       const bg = {
@@ -1893,7 +1864,7 @@ describe('SrdService', () => {
       expect(result.total).toBe(1);
     });
 
-    it('carries the class id on a subclass row’s parent (VEG-558)', async () => {
+    it('carries the class id and source on a subclass row’s parent (VEG-558, VEG-692)', async () => {
       prisma.subclassFeature.findMany.mockResolvedValue([
         {
           id: 'scf-1',
@@ -1901,7 +1872,7 @@ describe('SrdService', () => {
           level: 3,
           description: 'Maneuvers.',
           subclassId: 'sc-1',
-          subclass: { id: 'sc-1', name: 'Battle Master', classId: 'cls-1' },
+          subclass: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'PHB 2014' },
         },
       ]);
       prisma.subclassFeature.count.mockResolvedValue(1);
@@ -1910,13 +1881,13 @@ describe('SrdService', () => {
 
       expect(prisma.subclassFeature.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          include: { subclass: { select: { id: true, name: true, classId: true } } },
+          include: { subclass: { select: { id: true, name: true, classId: true, source: true } } },
         })
       );
       expect(result.data[0]).toMatchObject({
         kind: 'subclass',
         id: 'scf-1',
-        parent: { id: 'sc-1', name: 'Battle Master', classId: 'cls-1' },
+        parent: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'PHB 2014' },
       });
     });
 
@@ -2304,7 +2275,7 @@ describe('SrdService', () => {
       });
     });
 
-    it('hydrates subclass-feature hits with the parent class id (VEG-558)', async () => {
+    it('hydrates subclass-feature hits with the parent class id and source (VEG-558, VEG-692)', async () => {
       mockUnifiedQueryResults([{ source: 'feature:subclass', id: 'scf-1' }], 1);
       prisma.subclassFeature.findMany.mockResolvedValue([
         {
@@ -2313,7 +2284,7 @@ describe('SrdService', () => {
           level: 3,
           description: 'Maneuvers.',
           subclassId: 'sc-1',
-          subclass: { id: 'sc-1', name: 'Battle Master', classId: 'cls-1' },
+          subclass: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'PHB 2014' },
         },
       ]);
 
@@ -2321,7 +2292,7 @@ describe('SrdService', () => {
 
       expect(prisma.subclassFeature.findMany).toHaveBeenCalledWith({
         where: { id: { in: ['scf-1'] } },
-        include: { subclass: { select: { id: true, name: true, classId: true } } },
+        include: { subclass: { select: { id: true, name: true, classId: true, source: true } } },
       });
       expect(result.data[0]).toEqual({
         kind: 'feature',
@@ -2330,7 +2301,13 @@ describe('SrdService', () => {
           name: 'Combat Superiority',
           level: 3,
           description: 'Maneuvers.',
-          parent: { kind: 'subclass', id: 'sc-1', name: 'Battle Master', classId: 'cls-1' },
+          parent: {
+            kind: 'subclass',
+            id: 'sc-1',
+            name: 'Eldritch Knight',
+            classId: 'cls-1',
+            source: 'PHB 2014',
+          },
         },
       });
     });
@@ -2451,7 +2428,7 @@ describe('SrdService', () => {
       expect(prisma.backgroundFeature.findMany).not.toHaveBeenCalled();
     });
 
-    it('resolves ids across all four feature tables into UnifiedFeatureData', async () => {
+    it('resolves ids across all four feature tables, with the source on a subclass parent (VEG-692)', async () => {
       prisma.classFeature.findMany.mockResolvedValue([
         {
           id: 'cf-1',
@@ -2469,7 +2446,7 @@ describe('SrdService', () => {
           level: 3,
           description: 'Maneuvers.',
           subclassId: 'sc-1',
-          subclass: { id: 'sc-1', name: 'Battle Master', classId: 'cls-1' },
+          subclass: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'PHB 2014' },
         },
       ]);
       prisma.raceTrait.findMany.mockResolvedValue([
@@ -2508,10 +2485,11 @@ describe('SrdService', () => {
       }
 
       // The subclass parent carries its own class id so a hit can link to the
-      // class page the subclass card lives on (VEG-558).
+      // class page the subclass card lives on (VEG-558), and its source so the UI
+      // can label a subclass that is not from the current SRD.
       expect(prisma.subclassFeature.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          include: { subclass: { select: { id: true, name: true, classId: true } } },
+          include: { subclass: { select: { id: true, name: true, classId: true, source: true } } },
         })
       );
 
@@ -2528,7 +2506,13 @@ describe('SrdService', () => {
           name: 'Combat Superiority',
           level: 3,
           description: 'Maneuvers.',
-          parent: { kind: 'subclass', id: 'sc-1', name: 'Battle Master', classId: 'cls-1' },
+          parent: {
+            kind: 'subclass',
+            id: 'sc-1',
+            name: 'Eldritch Knight',
+            classId: 'cls-1',
+            source: 'PHB 2014',
+          },
         },
         {
           id: 'rt-1',

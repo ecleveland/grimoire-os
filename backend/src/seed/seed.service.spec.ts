@@ -185,14 +185,12 @@ describe('SeedService', () => {
       return Promise.resolve(names.map(name => ({ id: `feat-${name}`, name })));
     });
 
-    // Subclass/subrace FK resolution
-    prisma.race.findUnique.mockResolvedValue({ id: 'race-1', name: 'Dwarf' });
+    // Subclass lookup and writes
     prisma.subclass.findFirst.mockResolvedValue(null);
     prisma.subclass.create.mockImplementation((args: any) =>
       Promise.resolve({ id: `sub-${args.data.name}`, name: args.data.name })
     );
     prisma.subclass.update.mockResolvedValue({});
-    prisma.subrace.upsert.mockResolvedValue({});
 
     // Dev admin user lookup returns null (user doesn't exist yet)
     prisma.user.findUnique.mockResolvedValue(null);
@@ -691,13 +689,6 @@ describe('SeedService', () => {
     );
   });
 
-  it('resolves FK references for subraces via upsert', async () => {
-    await service.seed();
-
-    expect(prisma.race.findUnique).toHaveBeenCalled();
-    expect(prisma.subrace.upsert).toHaveBeenCalled();
-  });
-
   it('wraps everything in a transaction', async () => {
     await service.seed();
 
@@ -830,12 +821,12 @@ describe('SeedService', () => {
       expect(createdSubclasses().get('Fiend Patron')).toMatchObject({ source: 'SRD 5.2.1' });
     });
 
-    it('writes Eldritch Knight and Arcane Trickster with source SRD 5.1', async () => {
+    it('writes Eldritch Knight and Arcane Trickster with source PHB 2014', async () => {
       await service.seed();
 
       for (const sc of srdSubclasses) {
         expect(createdSubclasses().get(sc.name)).toMatchObject({
-          source: 'SRD 5.1',
+          source: 'PHB 2014',
           spellcasting: sc.spellcasting,
         });
       }
@@ -860,7 +851,7 @@ describe('SeedService', () => {
         prisma.subclass.update.mock.calls.map(([args]: [any]) => [args.where.id, args.data])
       );
       expect(updates.get('sub-Champion')).toMatchObject({ source: 'SRD 5.2.1' });
-      expect(updates.get('sub-Eldritch Knight')).toMatchObject({ source: 'SRD 5.1' });
+      expect(updates.get('sub-Eldritch Knight')).toMatchObject({ source: 'PHB 2014' });
     });
 
     it('guards the combined subclass list for duplicate names, per source file', async () => {

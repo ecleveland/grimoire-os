@@ -141,6 +141,13 @@ describe('seed idempotency — real DB (VEG-480/VEG-484)', () => {
     expect(await ctx.prisma.raceTrait.count()).toBe(raceTraitCount);
   });
 
+  // SRD 5.2.1 has no subraces. Lineages are trait choices on the species.
+  it('has no subraces table after the migrations and a re-seed (VEG-692)', async () => {
+    const [{ t }] = await ctx.prisma.$queryRaw<{ t: string | null }[]>`
+      SELECT to_regclass('public.subraces')::text AS t`;
+    expect(t).toBeNull();
+  });
+
   // VEG-449: these two tables seeded with createMany({ skipDuplicates }) — an
   // edited value silently no-op'd on every already-seeded database, so the dev DB
   // and every self-host kept serving the old rule. This is the regression guard;

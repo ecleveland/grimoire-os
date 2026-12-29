@@ -22,8 +22,6 @@ describe('SrdController', () => {
       findRace: jest.fn(),
       searchSubclasses: jest.fn(),
       findSubclass: jest.fn(),
-      searchSubraces: jest.fn(),
-      findSubrace: jest.fn(),
       searchBackgrounds: jest.fn(),
       findBackground: jest.fn(),
       findAllConditions: jest.fn(),
@@ -74,38 +72,13 @@ describe('SrdController', () => {
 
   describe('findRace', () => {
     it('delegates to service with id', async () => {
-      const race = { id: '1', name: 'Elf', subraces: [] };
+      const race = { id: '1', name: 'Elf' };
       service.findRace.mockResolvedValue(race);
 
       const result = await controller.findRace('1');
 
       expect(service.findRace).toHaveBeenCalledWith('1');
       expect(result).toEqual(race);
-    });
-  });
-
-  // ── Subraces ────────────────────────────────────────
-
-  describe('searchSubraces', () => {
-    it('delegates to service with raceId', async () => {
-      service.searchSubraces.mockResolvedValue([]);
-
-      const result = await controller.searchSubraces('race-1');
-
-      expect(service.searchSubraces).toHaveBeenCalledWith('race-1');
-      expect(result).toEqual([]);
-    });
-  });
-
-  describe('findSubrace', () => {
-    it('delegates to service with id', async () => {
-      const subrace = { id: '1', name: 'High Elf' };
-      service.findSubrace.mockResolvedValue(subrace);
-
-      const result = await controller.findSubrace('1');
-
-      expect(service.findSubrace).toHaveBeenCalledWith('1');
-      expect(result).toEqual(subrace);
     });
   });
 

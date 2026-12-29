@@ -322,14 +322,4 @@ describe('RaceDetail', () => {
 
     expect(screen.getByRole('heading', { name: 'Languages' })).toBeInTheDocument();
   });
-
-  it('does not render subraces, which the list payload never carries', () => {
-    renderDetail(
-      makeRace({
-        subraces: [{ id: 'subrace-high', name: 'High Elf', raceId: 'race-1', source: 'SRD 5.2.1' }],
-      })
-    );
-
-    expect(screen.queryByText('High Elf')).not.toBeInTheDocument();
-  });
 });

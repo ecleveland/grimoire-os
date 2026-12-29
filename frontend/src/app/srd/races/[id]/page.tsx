@@ -7,8 +7,6 @@ import RaceDetail from '@/components/RaceDetail';
 import { useApiQuery } from '@/lib/query';
 import type { SrdRace } from '@/lib/types';
 
-const bodyTextClass = 'text-sm text-gray-600 dark:text-gray-400';
-
 export default function RaceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const query = useApiQuery<SrdRace | null>(`/srd/races/${id}`, {
@@ -76,8 +74,6 @@ export default function RaceDetailPage() {
     );
   }
 
-  const subraces = race.subraces ?? [];
-
   return (
     <div>
       {backLink}
@@ -92,26 +88,9 @@ export default function RaceDetailPage() {
       </div>
 
       <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4">
-        {/* Only the page h1 sits above the body, and Subraces below is an h2. */}
+        {/* Only the page h1 sits above the body. */}
         <RaceDetail race={race} headingLevel={2} />
       </div>
-
-      {subraces.length > 0 && (
-        <section className="mt-8">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Subraces</h2>
-          <ul className="mt-3 space-y-3">
-            {subraces.map(sub => (
-              <li
-                key={sub.id}
-                className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4"
-              >
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">{sub.name}</h3>
-                {sub.description && <p className={`mt-1 ${bodyTextClass}`}>{sub.description}</p>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }

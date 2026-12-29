@@ -116,10 +116,11 @@ const ITEM_FUZZY_THRESHOLD = 0.2;
 // A feature hit links to the page its parent lives on. Three of the four
 // parents have a page of their own, so id and name are enough. A subclass has
 // no page: it renders as a card on its class page, so the link needs the class
-// id as well as the subclass id for the anchor.
+// id as well as the subclass id for the anchor. The subclass parent also carries
+// its source so the UI can label a subclass that is not from the current SRD.
 export type UnifiedFeatureParent =
   | { kind: Exclude<FeatureParentType, 'subclass'>; id: string; name: string }
-  | { kind: 'subclass'; id: string; name: string; classId: string };
+  | { kind: 'subclass'; id: string; name: string; classId: string; source: string };
 
 export type UnifiedFeatureData = {
   id: string;
@@ -175,7 +176,8 @@ const TIERED_NAME_ORDER = [
 
 // The parent-typed variant of a feature hit: `kind` names the parent table, so
 // the parent itself carries no kind. It splits on the same rule as
-// UnifiedFeatureParent: a subclass parent adds the class id its page lives on.
+// UnifiedFeatureParent: a subclass parent adds its source and the class id its
+// page lives on.
 type FeatureSearchHit = {
   id: string;
   name: string;
@@ -183,7 +185,7 @@ type FeatureSearchHit = {
   level?: number;
 } & (
   | { kind: Exclude<FeatureParentType, 'subclass'>; parent: { id: string; name: string } }
-  | { kind: 'subclass'; parent: { id: string; name: string; classId: string } }
+  | { kind: 'subclass'; parent: { id: string; name: string; classId: string; source: string } }
 );
 
 // One source per kind, except `feature`, which fans out to one source per
@@ -630,7 +632,6 @@ export class SrdService {
     return this.prisma.race.findUnique({
       where: { id },
       include: {
-        subraces: true,
         traits: { orderBy: NAME_ORDER },
       },
     });
@@ -668,18 +669,6 @@ export class SrdService {
       where: { id, ...this.visibleSubclassWhere(userId) },
       include: { features: { orderBy: SUBCLASS_FEATURE_ORDER } },
     });
-  }
-
-  // ── Subraces ────────────────────────────────────────
-
-  async searchSubraces(raceId?: string) {
-    const where: Record<string, unknown> = {};
-    if (raceId) where.raceId = raceId;
-    return this.prisma.subrace.findMany({ where, orderBy: { name: 'asc' } });
-  }
-
-  async findSubrace(id: string) {
-    return this.prisma.subrace.findUnique({ where: { id } });
   }
 
   // ── Backgrounds ─────────────────────────────────────
@@ -873,7 +862,7 @@ export class SrdService {
       const [rows, total] = await Promise.all([
         this.prisma.subclassFeature.findMany({
           where,
-          include: { subclass: { select: { id: true, name: true, classId: true } } },
+          include: { subclass: { select: { id: true, name: true, classId: true, source: true } } },
         }),
         this.prisma.subclassFeature.count({ where }),
       ]);
@@ -889,6 +878,7 @@ export class SrdService {
             id: r.subclass.id,
             name: r.subclass.name,
             classId: r.subclass.classId,
+            source: r.subclass.source,
           },
         })),
       };
@@ -968,7 +958,7 @@ export class SrdService {
       }),
       this.prisma.subclassFeature.findMany({
         where: { ...byId, ...this.visibleFeatureParentWhere('subclass', userId) },
-        include: { subclass: { select: { id: true, name: true, classId: true } } },
+        include: { subclass: { select: { id: true, name: true, classId: true, source: true } } },
       }),
       this.prisma.raceTrait.findMany({
         where: { ...byId, ...this.visibleFeatureParentWhere('race', userId) },
@@ -998,6 +988,7 @@ export class SrdService {
           id: r.subclass.id,
           name: r.subclass.name,
           classId: r.subclass.classId,
+          source: r.subclass.source,
         },
       })),
       ...raceTraits.map(r => ({
@@ -1340,7 +1331,9 @@ export class SrdService {
       idsBySource['feature:subclass'].length
         ? this.prisma.subclassFeature.findMany({
             where: { id: { in: idsBySource['feature:subclass'] } },
-            include: { subclass: { select: { id: true, name: true, classId: true } } },
+            include: {
+              subclass: { select: { id: true, name: true, classId: true, source: true } },
+            },
           })
         : Promise.resolve([]),
       idsBySource['feature:race'].length
@@ -1423,6 +1416,7 @@ export class SrdService {
                   id: r.subclass.id,
                   name: r.subclass.name,
                   classId: r.subclass.classId,
+                  source: r.subclass.source,
                 },
               },
             });

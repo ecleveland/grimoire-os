@@ -19,7 +19,6 @@ import { assertUniqueSeedNames } from './seed-guards';
 import { LOOT_GAME_RULE_CATEGORY } from '../loot/loot-game-rules';
 import { srdClasses } from './data/classes';
 import { srdSubclasses } from './data/subclasses';
-import { srdSubraces } from './data/subraces';
 import { srdConditions } from './data/conditions';
 import { srdSkills } from './data/skills';
 import { srdLanguages } from './data/languages';
@@ -95,8 +94,8 @@ function parseOriginFeat(display: string): { featName: string; option: string | 
     : { featName: display.trim(), option: null };
 }
 
-// One SRD subclass as the seed writes it, from either source: subclasses.json
-// (SRD 5.2.1) or the two 2014 entries in data/subclasses.ts (SRD 5.1).
+// One subclass as the seed writes it, from either source: subclasses.json
+// (SRD 5.2.1) or the two 2014 entries in data/subclasses.ts (PHB 2014).
 interface SeedSubclass {
   name: string;
   className: string;
@@ -164,7 +163,6 @@ export class SeedService {
         await this.seedBackgroundFeatures(tx);
         await this.seedSubclasses(tx, data);
         await this.seedNpcReferenceData(tx);
-        await this.seedSubraces(tx);
       },
       { timeout: SEED_TX_TIMEOUT_MS }
     );
@@ -515,8 +513,7 @@ export class SeedService {
     // Strip embedded trait arrays before writing; those live in their own
     // table, seeded by seedRaceTraits(). Upsert by name for the same reason as
     // seedClasses (VEG-480): `Race.name` is globally unique with no
-    // contentSource, and the row id must survive re-seed for RaceTrait/Subrace
-    // FKs.
+    // contentSource, and the RaceTrait FK needs the row id to survive re-seed.
     const raceRows = data.races.map(({ traits: _traits, ...rest }) => rest);
     // See seedClasses: guard the by-name upsert against a silent last-write-wins
     // clobber from a duplicate species name.
@@ -616,7 +613,7 @@ export class SeedService {
   }
 
   // Subclasses come from subclasses.json (SRD 5.2.1) plus the two 2014 entries in
-  // data/subclasses.ts (SRD 5.1). Each row records which edition it is in
+  // data/subclasses.ts (PHB 2014). Each row records where it comes from in
   // `source`.
   //
   // Both lookups are scoped to the srd partition (VEG-505). `name` is no longer
@@ -777,33 +774,6 @@ export class SeedService {
       { skipDuplicates: true }
     );
     this.logger.log(`  Trinkets: ${trinkets.length} entries`);
-  }
-
-  private async seedSubraces(tx: Prisma.TransactionClient): Promise<void> {
-    for (const sr of srdSubraces) {
-      const parent = await tx.race.findUnique({ where: { name: sr.raceName } });
-      if (!parent) {
-        this.logger.warn(`  WARNING: Race "${sr.raceName}" not found for subrace "${sr.name}"`);
-        continue;
-      }
-      await tx.subrace.upsert({
-        where: { name: sr.name },
-        create: {
-          name: sr.name,
-          raceId: parent.id,
-          description: sr.description,
-          abilityBonuses: sr.abilityBonuses,
-          traits: sr.traits,
-        },
-        update: {
-          raceId: parent.id,
-          description: sr.description,
-          abilityBonuses: sr.abilityBonuses,
-          traits: sr.traits,
-        },
-      });
-    }
-    this.logger.log(`  Subraces: ${srdSubraces.length} entries`);
   }
 
   private async seedDevAdmin(): Promise<void> {
