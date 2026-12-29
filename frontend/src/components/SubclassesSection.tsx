@@ -12,6 +12,7 @@ import SubclassForm from '@/components/SubclassForm';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { invalidateApiPath } from '@/lib/query';
+import { legacyEditionLabel } from '@/lib/srd-edition';
 import type { SubclassPayload } from '@/lib/subclass-form';
 import type { SrdClass, SrdSubclass } from '@/lib/types';
 
@@ -319,6 +320,7 @@ function SubclassCard({ sc, canManage, onEdit, onDelete }: SubclassCardProps) {
   // A row can reach here without its features array when the API breaks its
   // contract, and losing the whole card over that hides the rest of the subclass.
   const features = sc.features ?? [];
+  const editionLabel = legacyEditionLabel(sc.source);
 
   return (
     <div className="flex items-start justify-between gap-4">
@@ -328,6 +330,11 @@ function SubclassCard({ sc, canManage, onEdit, onDelete }: SubclassCardProps) {
           {sc.contentSource === 'homebrew' && (
             <Badge variant="homebrew" className="ml-2 inline-block align-middle">
               Homebrew
+            </Badge>
+          )}
+          {editionLabel && (
+            <Badge variant="neutral" className="ml-2 inline-block align-middle">
+              {editionLabel}
             </Badge>
           )}
         </h3>

@@ -13,6 +13,7 @@ import {
   featureDetailHref,
   parentDetailHref,
 } from '@/lib/srd-search';
+import { legacyEditionLabel } from '@/lib/srd-edition';
 import SearchBox from '@/components/SearchBox';
 import FilterBar from '@/components/FilterBar';
 import Pagination from '@/components/Pagination';
@@ -218,6 +219,10 @@ function ResultCard({
     hit.kind === 'spell' || hit.kind === 'item' || hit.kind === 'feature'
       ? { type: hit.kind, id: hit.data.id, name: hit.data.name }
       : null;
+  const editionLabel =
+    hit.kind === 'feature' && hit.data.parent.kind === 'subclass'
+      ? legacyEditionLabel(hit.data.parent.source)
+      : null;
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
@@ -250,10 +255,17 @@ function ResultCard({
                 </span>
               )}
               {/* Every kind but feature carries its own content tier; a feature
-                  inherits its parent's, which the hit does not include. */}
+                  inherits its parent's, which the hit does not include. The
+                  hit does carry a subclass parent's source, for the edition
+                  badge below. */}
               {hit.kind !== 'feature' && hit.data.contentSource === 'homebrew' && (
                 <Badge variant="homebrew" className="ml-2 inline-block align-middle">
                   Homebrew
+                </Badge>
+              )}
+              {editionLabel && (
+                <Badge variant="neutral" className="ml-2 inline-block align-middle">
+                  {editionLabel}
                 </Badge>
               )}
             </h2>

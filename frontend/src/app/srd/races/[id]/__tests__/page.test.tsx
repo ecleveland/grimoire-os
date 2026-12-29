@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RaceDetailPage from '../page';
 import { PrintTrayProvider } from '@/lib/print-tray-context';
-import type { SrdRace, SrdSubrace } from '@/lib/types';
+import type { SrdRace } from '@/lib/types';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -19,14 +19,6 @@ vi.mock('next/navigation', () => ({
 }));
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
-
-const HIGH_ELF: SrdSubrace = {
-  id: 'subrace-high',
-  name: 'High Elf',
-  raceId: 'race-1',
-  description: 'A scholarly elf with a knack for cantrips.',
-  source: 'SRD 5.2.1',
-};
 
 function makeRace(over: Partial<SrdRace> = {}): SrdRace {
   return {
@@ -47,7 +39,6 @@ function makeRace(over: Partial<SrdRace> = {}): SrdRace {
     age: 'Elves reach adulthood around 100.',
     alignment: 'Elves lean toward chaotic good.',
     sizeDescription: 'Elves stand between 5 and 6 feet tall.',
-    subraces: [HIGH_ELF],
     source: 'SRD 5.2.1',
     ...over,
   };
@@ -159,7 +150,7 @@ describe('RaceDetailPage', () => {
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Elf');
       expect(screen.getByText('Speed: 30 ft · Size: Medium')).toBeInTheDocument();
       // One body section stands in for the rest; RaceDetail's own spec covers them.
-      // It sits at level 2, directly under the page h1 and level with Subraces.
+      // It sits at level 2, directly under the page h1.
       expect(screen.getByRole('heading', { level: 2, name: 'Languages' })).toBeInTheDocument();
       expect(screen.getByText('Common, Elvish')).toBeInTheDocument();
     });
@@ -181,44 +172,10 @@ describe('RaceDetailPage', () => {
     });
   });
 
-  describe('subraces', () => {
-    it('renders the subraces with their descriptions', () => {
-      renderPage();
+  it('renders no Subraces heading for a populated race [VEG-692]', () => {
+    renderPage();
 
-      expect(screen.getByRole('heading', { level: 2, name: 'Subraces' })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { level: 3, name: 'High Elf' })).toBeInTheDocument();
-      expect(screen.getByText('A scholarly elf with a knack for cantrips.')).toBeInTheDocument();
-    });
-
-    it('omits the Subraces section when the race has an empty list', () => {
-      mockUseApiQuery.mockReturnValue(queryResult({ data: makeRace({ subraces: [] }) }));
-
-      renderPage();
-
-      expect(screen.queryByRole('heading', { name: 'Subraces' })).not.toBeInTheDocument();
-    });
-
-    it('omits the Subraces section when subraces are absent', () => {
-      mockUseApiQuery.mockReturnValue(queryResult({ data: makeRace({ subraces: undefined }) }));
-
-      renderPage();
-
-      expect(screen.queryByRole('heading', { name: 'Subraces' })).not.toBeInTheDocument();
-    });
-
-    it('omits a missing subrace description', () => {
-      mockUseApiQuery.mockReturnValue(
-        queryResult({
-          data: makeRace({ subraces: [{ ...HIGH_ELF, description: undefined }] }),
-        })
-      );
-
-      renderPage();
-
-      expect(screen.getByRole('heading', { level: 3, name: 'High Elf' })).toBeInTheDocument();
-      expect(
-        screen.queryByText('A scholarly elf with a knack for cantrips.')
-      ).not.toBeInTheDocument();
-    });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Elf');
+    expect(screen.queryByRole('heading', { name: 'Subraces' })).not.toBeInTheDocument();
   });
 });

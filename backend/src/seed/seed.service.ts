@@ -19,7 +19,6 @@ import { assertUniqueSeedNames } from './seed-guards';
 import { LOOT_GAME_RULE_CATEGORY } from '../loot/loot-game-rules';
 import { srdClasses } from './data/classes';
 import { srdSubclasses } from './data/subclasses';
-import { srdSubraces } from './data/subraces';
 import { srdConditions } from './data/conditions';
 import { srdSkills } from './data/skills';
 import { srdLanguages } from './data/languages';
@@ -164,7 +163,6 @@ export class SeedService {
         await this.seedBackgroundFeatures(tx);
         await this.seedSubclasses(tx, data);
         await this.seedNpcReferenceData(tx);
-        await this.seedSubraces(tx);
       },
       { timeout: SEED_TX_TIMEOUT_MS }
     );
@@ -515,8 +513,7 @@ export class SeedService {
     // Strip embedded trait arrays before writing; those live in their own
     // table, seeded by seedRaceTraits(). Upsert by name for the same reason as
     // seedClasses (VEG-480): `Race.name` is globally unique with no
-    // contentSource, and the row id must survive re-seed for RaceTrait/Subrace
-    // FKs.
+    // contentSource, and the RaceTrait FK needs the row id to survive re-seed.
     const raceRows = data.races.map(({ traits: _traits, ...rest }) => rest);
     // See seedClasses: guard the by-name upsert against a silent last-write-wins
     // clobber from a duplicate species name.
@@ -777,33 +774,6 @@ export class SeedService {
       { skipDuplicates: true }
     );
     this.logger.log(`  Trinkets: ${trinkets.length} entries`);
-  }
-
-  private async seedSubraces(tx: Prisma.TransactionClient): Promise<void> {
-    for (const sr of srdSubraces) {
-      const parent = await tx.race.findUnique({ where: { name: sr.raceName } });
-      if (!parent) {
-        this.logger.warn(`  WARNING: Race "${sr.raceName}" not found for subrace "${sr.name}"`);
-        continue;
-      }
-      await tx.subrace.upsert({
-        where: { name: sr.name },
-        create: {
-          name: sr.name,
-          raceId: parent.id,
-          description: sr.description,
-          abilityBonuses: sr.abilityBonuses,
-          traits: sr.traits,
-        },
-        update: {
-          raceId: parent.id,
-          description: sr.description,
-          abilityBonuses: sr.abilityBonuses,
-          traits: sr.traits,
-        },
-      });
-    }
-    this.logger.log(`  Subraces: ${srdSubraces.length} entries`);
   }
 
   private async seedDevAdmin(): Promise<void> {

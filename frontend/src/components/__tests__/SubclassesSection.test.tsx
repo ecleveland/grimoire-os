@@ -314,6 +314,36 @@ describe('SubclassesSection', () => {
 
       expect(screen.queryByText('Homebrew')).not.toBeInTheDocument();
     });
+
+    it('labels only the subclass from the older SRD edition [VEG-692]', () => {
+      renderSection([
+        makeSubclass({
+          id: 'sc-champion',
+          name: 'Champion',
+          contentSource: 'srd',
+          createdById: null,
+          source: 'SRD 5.2.1',
+        }),
+        makeSubclass({
+          id: 'sc-ek',
+          name: 'Eldritch Knight',
+          contentSource: 'srd',
+          createdById: null,
+          source: 'SRD 5.1',
+        }),
+      ]);
+
+      expect(within(cardFor('Eldritch Knight')).getByText('SRD 5.1')).toBeInTheDocument();
+      expect(within(cardFor('Champion')).queryByText(/^SRD /)).not.toBeInTheDocument();
+    });
+
+    it('shows a homebrew subclass its Homebrew badge and no edition badge [VEG-692]', () => {
+      renderSection([makeSubclass()]);
+
+      const heading = within(headingFor('Deadeye'));
+      expect(heading.getAllByText('Homebrew')).toHaveLength(1);
+      expect(heading.queryByText(/^SRD /)).not.toBeInTheDocument();
+    });
   });
 
   describe('who may manage a row', () => {

@@ -8,11 +8,14 @@
 // database.
 import {
   createSeedContext,
+  noopCache,
   teardownSeedContext,
   truncateAll,
   type SeedContext,
 } from './db-harness';
 import { loadClassFeaturesFromJson } from '../../src/seed/srd-json.loader';
+import { ContentAccessService } from '../../src/srd/content-access.service';
+import { SrdService } from '../../src/srd/srd.service';
 
 const SRD_CLASS_FEATURES = 223;
 
@@ -174,6 +177,23 @@ describe('class and subclass feature re-seed on a real DB [VEG-619]', () => {
     expect(await source('Eldritch Knight')).toBe('SRD 5.1');
     expect(await source('Arcane Trickster')).toBe('SRD 5.1');
     expect(await source('Champion')).toBe('SRD 5.2.1');
+  });
+
+  it('carries the subclass source on every feature search hit under it (VEG-692)', async () => {
+    const srd = new SrdService(ctx.prisma, new ContentAccessService(), noopCache);
+    const parentSources = async (name: string) => {
+      const { id } = await ctx.prisma.subclass.findFirstOrThrow({
+        where: { name, contentSource: 'srd' },
+      });
+      const { data } = await srd.searchFeatures({ parentType: 'subclass', parentId: id });
+      // An empty page yields [], which fails the comparison below.
+      return [
+        ...new Set(data.map(hit => (hit.kind === 'subclass' ? hit.parent.source : hit.kind))),
+      ];
+    };
+
+    expect(await parentSources('Eldritch Knight')).toEqual(['SRD 5.1']);
+    expect(await parentSources('Champion')).toEqual(['SRD 5.2.1']);
   });
 
   it('holds the SRD class feature count at the JSON total before and after', async () => {

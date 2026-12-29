@@ -49,7 +49,6 @@ export type MockPrismaService = {
       | 'srdClass'
       | 'race'
       | 'subclass'
-      | 'subrace'
       | 'background'
       | 'feat'
       | 'condition'
@@ -93,7 +92,6 @@ export function createMockPrismaService(): MockPrismaService {
     srdClass: mockModel(),
     race: mockModel(),
     subclass: mockModel(),
-    subrace: mockModel(),
     background: mockModel(),
     feat: mockModel(),
     condition: mockModel(),

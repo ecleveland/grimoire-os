@@ -64,7 +64,8 @@ This document captures the schema design decisions for aligning GrimoireOS SRD d
 ### Legacy Tables (kept, not seeded)
 
 - `races` — kept for backward compatibility; existing characters reference race names as strings
-- `subraces` — kept but empty; eliminated in SRD 5.2.1
+
+The `subraces` table was dropped, because SRD 5.2.1 has no subraces.
 
 ## Seed Strategy
 
@@ -89,6 +90,6 @@ All SRD endpoints are public (no auth required).
 - Seed full 331 spells (currently 5)
 - Seed full 328 monsters (currently 5)
 - Seed full 225 magic items
-- Drop legacy `races` and `subraces` tables
+- Drop legacy `races` table
 - Add spell list tables (class → spell many-to-many)
 - Add equipment property and damage type reference tables

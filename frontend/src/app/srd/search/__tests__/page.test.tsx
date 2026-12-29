@@ -87,7 +87,27 @@ const combatSuperiorityFeature: UnifiedFeatureData = {
   name: 'Combat Superiority',
   level: 3,
   description: 'You have a pool of superiority dice you spend on maneuvers.',
-  parent: { kind: 'subclass', id: 'sc-1', name: 'Battle Master', classId: 'cls-1' },
+  parent: {
+    kind: 'subclass',
+    id: 'sc-1',
+    name: 'Battle Master',
+    classId: 'cls-1',
+    source: 'SRD 5.2.1',
+  },
+};
+
+const warMagicFeature: UnifiedFeatureData = {
+  id: 'scf-2',
+  name: 'War Magic',
+  level: 7,
+  description: 'You can cast a cantrip and make one weapon attack as a bonus action.',
+  parent: {
+    kind: 'subclass',
+    id: 'sc-2',
+    name: 'Eldritch Knight',
+    classId: 'cls-1',
+    source: 'SRD 5.1',
+  },
 };
 
 const blessSpell: SrdSpell = {
@@ -191,6 +211,7 @@ const combatSuperiority: UnifiedSearchHit = {
   kind: 'feature',
   data: combatSuperiorityFeature,
 };
+const warMagic: UnifiedSearchHit = { kind: 'feature', data: warMagicFeature };
 const skirmisher: UnifiedSearchHit = { kind: 'class', data: skirmisherClass };
 
 function paginated(hits: UnifiedSearchHit[]): PaginatedResponse<UnifiedSearchHit> {
@@ -533,6 +554,27 @@ describe('SrdSearchPage', () => {
 
       const heading = await screen.findByText('Sharpshooter');
       expect(within(heading.closest('h2')!).queryByText('Homebrew')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('older SRD edition badge [VEG-692]', () => {
+    it('shows the edition on a feature hit whose subclass comes from SRD 5.1', async () => {
+      mockApiFetch.mockResolvedValue(paginated([warMagic]));
+      renderPage();
+
+      const heading = await screen.findByText('War Magic');
+      expect(within(heading.closest('h2')!).getByText('SRD 5.1')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['an SRD 5.2.1 subclass', combatSuperiority],
+      ['a class', sneakAttack],
+    ])('shows no edition on a feature hit under %s', async (_parent, hit) => {
+      mockApiFetch.mockResolvedValue(paginated([hit]));
+      renderPage();
+
+      const heading = await screen.findByText(hit.data.name);
+      expect(within(heading.closest('h2')!).queryByText(/^SRD /)).not.toBeInTheDocument();
     });
   });
 

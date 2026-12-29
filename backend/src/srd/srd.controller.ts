@@ -44,23 +44,9 @@ export class SrdController {
   }
 
   @Get('races/:id')
-  @ApiOperation({ summary: 'Get race by ID (includes subraces)' })
+  @ApiOperation({ summary: 'Get race by ID (includes traits)' })
   findRace(@Param('id') id: string) {
     return this.srdService.findRace(id);
-  }
-
-  // ── Subraces ────────────────────────────────────────
-
-  @Get('subraces')
-  @ApiOperation({ summary: 'List SRD subraces' })
-  searchSubraces(@Query('raceId') raceId?: string) {
-    return this.srdService.searchSubraces(raceId);
-  }
-
-  @Get('subraces/:id')
-  @ApiOperation({ summary: 'Get subrace by ID' })
-  findSubrace(@Param('id') id: string) {
-    return this.srdService.findSubrace(id);
   }
 
   // Backgrounds moved to BackgroundsController (VEG-431): responses vary per

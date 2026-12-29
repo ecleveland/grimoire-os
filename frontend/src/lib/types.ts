@@ -143,7 +143,6 @@ export type {
   SrdClass,
   SrdRace,
   SrdSubclass,
-  SrdSubrace,
   SrdBackground,
   ContentSource,
   SrdFeat,

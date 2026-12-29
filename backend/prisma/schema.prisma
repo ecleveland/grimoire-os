@@ -449,8 +449,8 @@ model ItemBundleEntry {
 
 /// The `Srd` prefix is historical, not a claim that every row is seed content
 /// (VEG-505). It predates the content-source model and carries no tiering
-/// meaning: `Race`, `Subclass` and `Subrace` are equally seed-only today and
-/// are unprefixed, while every model that IS tiered (`Background`, `Feat`,
+/// meaning: `Race` and `Subclass` are equally seed-only today and are
+/// unprefixed, while every model that IS tiered (`Background`, `Feat`,
 /// `Item`, `Monster`, `Spell`) is unprefixed too. Renaming was considered and
 /// declined: it buys no behavior and costs a table rename plus index and FK
 /// constraint renames on `class_features` and `subclasses`.
@@ -515,8 +515,7 @@ model Race {
   sizeDescription String?
   source          String   @default("SRD 5.2.1")
 
-  subraces Subrace[]
-  traits   RaceTrait[]
+  traits RaceTrait[]
 
   @@map("races")
 }
@@ -551,20 +550,6 @@ model Subclass {
   @@index([contentSource])
   @@index([createdById])
   @@map("subclasses")
-}
-
-model Subrace {
-  id             String  @id @default(uuid())
-  name           String  @unique
-  raceId         String
-  description    String?
-  abilityBonuses Json?
-  traits         Json?
-  source         String  @default("SRD 5.2.1")
-
-  race Race @relation(fields: [raceId], references: [id])
-
-  @@map("subraces")
 }
 
 model Background {

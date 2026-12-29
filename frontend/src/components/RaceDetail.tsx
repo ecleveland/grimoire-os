@@ -11,8 +11,7 @@ const reportedIdlessTraits = new Set<string>();
 /**
  * Expanded race view shared by the race list cards and the race page:
  * description, ability bonuses, a chip per trait that adds it to the print set,
- * languages and the flavour paragraphs. Subraces stay with the race page, since
- * only the detail GET returns them.
+ * languages and the flavour paragraphs.
  *
  * `headingLevel` places the sections under whatever the caller has above them:
  * a list card names the race in an h2, while the race page has only its h1.

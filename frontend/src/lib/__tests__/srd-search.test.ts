@@ -17,6 +17,7 @@ describe('parentDetailHref', () => {
       id: 'sc-1',
       name: 'Battle Master',
       classId: 'cls-1',
+      source: 'SRD 5.2.1',
     };
 
     expect(parentDetailHref(parent)).toBe('/srd/classes/cls-1#sc-1');
@@ -51,6 +52,7 @@ describe('featureDetailHref', () => {
       id: 'sc-1',
       name: 'Battle Master',
       classId: 'cls-1',
+      source: 'SRD 5.2.1',
     };
 
     expect(featureDetailHref({ id: 'scf-1', parent })).toBe('/srd/classes/cls-1#scf-1');

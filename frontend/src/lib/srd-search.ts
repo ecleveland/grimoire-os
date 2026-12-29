@@ -18,8 +18,14 @@ export type FeatureParentLink =
   | { kind: Exclude<FeatureParentKind, 'subclass'>; id: string }
   | { kind: 'subclass'; id: string; classId: string };
 
-/** The parent a feature hit drills down to, labelled for the breadcrumb. */
-export type FeatureParent = FeatureParentLink & { name: string };
+/**
+ * The parent a feature hit drills down to, labelled for the breadcrumb. A
+ * subclass parent also carries its source, so the hit can label a subclass from
+ * an older SRD edition.
+ */
+export type FeatureParent =
+  | (Exclude<FeatureParentLink, { kind: 'subclass' }> & { name: string })
+  | (Extract<FeatureParentLink, { kind: 'subclass' }> & { name: string; source: string });
 
 export type UnifiedFeatureData = {
   id: string;
