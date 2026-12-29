@@ -117,7 +117,7 @@ const ITEM_FUZZY_THRESHOLD = 0.2;
 // parents have a page of their own, so id and name are enough. A subclass has
 // no page: it renders as a card on its class page, so the link needs the class
 // id as well as the subclass id for the anchor. The subclass parent also carries
-// its source so the UI can label an older edition.
+// its source so the UI can label a subclass that is not from the current SRD.
 export type UnifiedFeatureParent =
   | { kind: Exclude<FeatureParentType, 'subclass'>; id: string; name: string }
   | { kind: 'subclass'; id: string; name: string; classId: string; source: string };

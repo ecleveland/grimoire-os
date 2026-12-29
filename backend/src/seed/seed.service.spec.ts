@@ -821,12 +821,12 @@ describe('SeedService', () => {
       expect(createdSubclasses().get('Fiend Patron')).toMatchObject({ source: 'SRD 5.2.1' });
     });
 
-    it('writes Eldritch Knight and Arcane Trickster with source SRD 5.1', async () => {
+    it('writes Eldritch Knight and Arcane Trickster with source PHB 2014', async () => {
       await service.seed();
 
       for (const sc of srdSubclasses) {
         expect(createdSubclasses().get(sc.name)).toMatchObject({
-          source: 'SRD 5.1',
+          source: 'PHB 2014',
           spellcasting: sc.spellcasting,
         });
       }
@@ -851,7 +851,7 @@ describe('SeedService', () => {
         prisma.subclass.update.mock.calls.map(([args]: [any]) => [args.where.id, args.data])
       );
       expect(updates.get('sub-Champion')).toMatchObject({ source: 'SRD 5.2.1' });
-      expect(updates.get('sub-Eldritch Knight')).toMatchObject({ source: 'SRD 5.1' });
+      expect(updates.get('sub-Eldritch Knight')).toMatchObject({ source: 'PHB 2014' });
     });
 
     it('guards the combined subclass list for duplicate names, per source file', async () => {

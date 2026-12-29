@@ -169,13 +169,13 @@ describe('class and subclass feature re-seed on a real DB [VEG-619]', () => {
     expect(subclass.features.map(f => f.id)).toEqual(brewSubclassFeatureIds);
   });
 
-  it('records the edition of each SRD subclass in source', async () => {
+  it('records where each seeded subclass comes from in source', async () => {
     const source = async (name: string) =>
       (await ctx.prisma.subclass.findFirstOrThrow({ where: { name, contentSource: 'srd' } }))
         .source;
 
-    expect(await source('Eldritch Knight')).toBe('SRD 5.1');
-    expect(await source('Arcane Trickster')).toBe('SRD 5.1');
+    expect(await source('Eldritch Knight')).toBe('PHB 2014');
+    expect(await source('Arcane Trickster')).toBe('PHB 2014');
     expect(await source('Champion')).toBe('SRD 5.2.1');
   });
 
@@ -192,7 +192,7 @@ describe('class and subclass feature re-seed on a real DB [VEG-619]', () => {
       ];
     };
 
-    expect(await parentSources('Eldritch Knight')).toEqual(['SRD 5.1']);
+    expect(await parentSources('Eldritch Knight')).toEqual(['PHB 2014']);
     expect(await parentSources('Champion')).toEqual(['SRD 5.2.1']);
   });
 

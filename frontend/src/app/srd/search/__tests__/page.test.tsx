@@ -106,7 +106,7 @@ const warMagicFeature: UnifiedFeatureData = {
     id: 'sc-2',
     name: 'Eldritch Knight',
     classId: 'cls-1',
-    source: 'SRD 5.1',
+    source: 'PHB 2014',
   },
 };
 
@@ -557,19 +557,19 @@ describe('SrdSearchPage', () => {
     });
   });
 
-  describe('older SRD edition badge [VEG-692]', () => {
-    it('shows the edition on a feature hit whose subclass comes from SRD 5.1', async () => {
+  describe('subclass source badge [VEG-692]', () => {
+    it('shows the source on a feature hit whose subclass is tagged PHB 2014', async () => {
       mockApiFetch.mockResolvedValue(paginated([warMagic]));
       renderPage();
 
       const heading = await screen.findByText('War Magic');
-      expect(within(heading.closest('h2')!).getByText('SRD 5.1')).toBeInTheDocument();
+      expect(within(heading.closest('h2')!).getByText('PHB 2014')).toBeInTheDocument();
     });
 
     it.each([
       ['an SRD 5.2.1 subclass', combatSuperiority],
       ['a class', sneakAttack],
-    ])('shows no edition on a feature hit under %s', async (_parent, hit) => {
+    ])('shows no source on a feature hit under %s', async (_parent, hit) => {
       mockApiFetch.mockResolvedValue(paginated([hit]));
       renderPage();
 

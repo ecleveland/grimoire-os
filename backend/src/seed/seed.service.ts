@@ -94,8 +94,8 @@ function parseOriginFeat(display: string): { featName: string; option: string | 
     : { featName: display.trim(), option: null };
 }
 
-// One SRD subclass as the seed writes it, from either source: subclasses.json
-// (SRD 5.2.1) or the two 2014 entries in data/subclasses.ts (SRD 5.1).
+// One subclass as the seed writes it, from either source: subclasses.json
+// (SRD 5.2.1) or the two 2014 entries in data/subclasses.ts (PHB 2014).
 interface SeedSubclass {
   name: string;
   className: string;
@@ -613,7 +613,7 @@ export class SeedService {
   }
 
   // Subclasses come from subclasses.json (SRD 5.2.1) plus the two 2014 entries in
-  // data/subclasses.ts (SRD 5.1). Each row records which edition it is in
+  // data/subclasses.ts (PHB 2014). Each row records where it comes from in
   // `source`.
   //
   // Both lookups are scoped to the srd partition (VEG-505). `name` is no longer

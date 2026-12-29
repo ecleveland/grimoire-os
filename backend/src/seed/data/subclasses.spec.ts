@@ -159,8 +159,8 @@ describe('SRD subclass seed data, the two hand-authored entries', () => {
     expect(srdSubclasses.map(s => s.name)).toEqual(THIRD_CASTER_SUBCLASSES);
   });
 
-  it.each(THIRD_CASTER_SUBCLASSES)('%s is tagged with source SRD 5.1', name => {
-    expect(getSubclass(name).source).toBe('SRD 5.1');
+  it.each(THIRD_CASTER_SUBCLASSES)('%s is tagged with source PHB 2014', name => {
+    expect(getSubclass(name).source).toBe('PHB 2014');
   });
 });
 

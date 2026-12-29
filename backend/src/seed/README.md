@@ -85,10 +85,10 @@ them:
 - **Class and subclass features** are **SRD 5.2.1**, from `classes.json` and
   `subclasses.json`. So are the Prepared Spells and half-caster slot columns in
   `data/classes.ts`. The class `description` blurbs there are still 2014 text.
-- **Eldritch Knight and Arcane Trickster** are **2014** subclasses that SRD 5.2.1
-  does not carry. They keep their 2014 text in `data/subclasses.ts`, and the
-  seed writes their `source` as `"SRD 5.1"`. Every other SRD subclass row reads
-  `"SRD 5.2.1"`.
+- **Eldritch Knight and Arcane Trickster** are **2014 Player's Handbook**
+  subclasses that neither SRD carries. They keep their 2014 text in
+  `data/subclasses.ts`, and the seed writes their `source` as `"PHB 2014"`. Every
+  other seeded subclass row reads `"SRD 5.2.1"`.
 
 Converting the rest is tracked separately; it is a content change that needs the
 2024 text checked against the SRD rather than paraphrased. Until then, expect one

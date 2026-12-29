@@ -225,7 +225,7 @@ test.describe('Feature search links (VEG-558)', () => {
     });
   });
 
-  test('the Fighter page labels Eldritch Knight as SRD 5.1 and not Champion (VEG-692)', async ({
+  test('the Fighter page labels Eldritch Knight as PHB 2014 and not Champion (VEG-692)', async ({
     page,
   }) => {
     const list = await page.request.get(`${BACKEND}/api/srd/classes`);
@@ -242,20 +242,20 @@ test.describe('Feature search links (VEG-558)', () => {
       page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3, name }) });
     const eldritchKnight = cardFor(/^Eldritch Knight/);
     await expect(eldritchKnight).toBeVisible({ timeout: 10_000 });
-    await expect(eldritchKnight.getByText('SRD 5.1', { exact: true })).toBeVisible();
+    await expect(eldritchKnight.getByText('PHB 2014', { exact: true })).toBeVisible();
 
     const champion = cardFor(/^Champion/);
     await expect(champion).toBeVisible();
-    await expect(champion.getByText('SRD 5.1', { exact: true })).toHaveCount(0);
+    await expect(champion.getByText('PHB 2014', { exact: true })).toHaveCount(0);
   });
 
-  test('an Eldritch Knight feature hit carries the SRD 5.1 badge (VEG-692)', async ({ page }) => {
+  test('an Eldritch Knight feature hit carries the PHB 2014 badge (VEG-692)', async ({ page }) => {
     await searchFeatures(page, 'subclass', 'War Magic');
 
     // Anchored, so Improved War Magic cannot match.
     const hit = page.getByRole('button', { name: /^War Magic/ }).first();
     await expect(hit).toBeVisible({ timeout: 10_000 });
-    await expect(hit.getByText('SRD 5.1', { exact: true })).toBeVisible();
+    await expect(hit.getByText('PHB 2014', { exact: true })).toBeVisible();
   });
 
   test('the Elf page has no Subraces heading (VEG-692)', async ({ page }) => {

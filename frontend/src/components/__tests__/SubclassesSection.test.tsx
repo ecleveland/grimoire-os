@@ -315,7 +315,7 @@ describe('SubclassesSection', () => {
       expect(screen.queryByText('Homebrew')).not.toBeInTheDocument();
     });
 
-    it('labels only the subclass from the older SRD edition [VEG-692]', () => {
+    it('labels only the subclass that is not from the current SRD [VEG-692]', () => {
       renderSection([
         makeSubclass({
           id: 'sc-champion',
@@ -329,20 +329,26 @@ describe('SubclassesSection', () => {
           name: 'Eldritch Knight',
           contentSource: 'srd',
           createdById: null,
-          source: 'SRD 5.1',
+          source: 'PHB 2014',
         }),
       ]);
 
-      expect(within(cardFor('Eldritch Knight')).getByText('SRD 5.1')).toBeInTheDocument();
+      expect(within(cardFor('Eldritch Knight')).getByText('PHB 2014')).toBeInTheDocument();
       expect(within(cardFor('Champion')).queryByText(/^SRD /)).not.toBeInTheDocument();
     });
 
-    it('shows a homebrew subclass its Homebrew badge and no edition badge [VEG-692]', () => {
+    it('shows a homebrew subclass its Homebrew badge and no source badge [VEG-692]', () => {
       renderSection([makeSubclass()]);
 
       const heading = within(headingFor('Deadeye'));
       expect(heading.getAllByText('Homebrew')).toHaveLength(1);
       expect(heading.queryByText(/^SRD /)).not.toBeInTheDocument();
+    });
+
+    it('shows no source badge on a shared subclass [VEG-692]', () => {
+      renderSection([makeSubclass({ contentSource: 'shared', source: 'Shared' })]);
+
+      expect(headingFor('Deadeye')).toHaveTextContent(/^Deadeye$/);
     });
   });
 

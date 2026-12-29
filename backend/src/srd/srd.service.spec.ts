@@ -1872,7 +1872,7 @@ describe('SrdService', () => {
           level: 3,
           description: 'Maneuvers.',
           subclassId: 'sc-1',
-          subclass: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'SRD 5.1' },
+          subclass: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'PHB 2014' },
         },
       ]);
       prisma.subclassFeature.count.mockResolvedValue(1);
@@ -1887,7 +1887,7 @@ describe('SrdService', () => {
       expect(result.data[0]).toMatchObject({
         kind: 'subclass',
         id: 'scf-1',
-        parent: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'SRD 5.1' },
+        parent: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'PHB 2014' },
       });
     });
 
@@ -2284,7 +2284,7 @@ describe('SrdService', () => {
           level: 3,
           description: 'Maneuvers.',
           subclassId: 'sc-1',
-          subclass: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'SRD 5.1' },
+          subclass: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'PHB 2014' },
         },
       ]);
 
@@ -2306,7 +2306,7 @@ describe('SrdService', () => {
             id: 'sc-1',
             name: 'Eldritch Knight',
             classId: 'cls-1',
-            source: 'SRD 5.1',
+            source: 'PHB 2014',
           },
         },
       });
@@ -2446,7 +2446,7 @@ describe('SrdService', () => {
           level: 3,
           description: 'Maneuvers.',
           subclassId: 'sc-1',
-          subclass: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'SRD 5.1' },
+          subclass: { id: 'sc-1', name: 'Eldritch Knight', classId: 'cls-1', source: 'PHB 2014' },
         },
       ]);
       prisma.raceTrait.findMany.mockResolvedValue([
@@ -2486,7 +2486,7 @@ describe('SrdService', () => {
 
       // The subclass parent carries its own class id so a hit can link to the
       // class page the subclass card lives on (VEG-558), and its source so the UI
-      // can label an older edition.
+      // can label a subclass that is not from the current SRD.
       expect(prisma.subclassFeature.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           include: { subclass: { select: { id: true, name: true, classId: true, source: true } } },
@@ -2511,7 +2511,7 @@ describe('SrdService', () => {
             id: 'sc-1',
             name: 'Eldritch Knight',
             classId: 'cls-1',
-            source: 'SRD 5.1',
+            source: 'PHB 2014',
           },
         },
         {

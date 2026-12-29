@@ -20,8 +20,8 @@ export type FeatureParentLink =
 
 /**
  * The parent a feature hit drills down to, labelled for the breadcrumb. A
- * subclass parent also carries its source, so the hit can label a subclass from
- * an older SRD edition.
+ * subclass parent also carries its source, so the hit can label a subclass that
+ * is not from the current SRD.
  */
 export type FeatureParent =
   | (Exclude<FeatureParentLink, { kind: 'subclass' }> & { name: string })

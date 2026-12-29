@@ -1,6 +1,6 @@
-// Eldritch Knight and Arcane Trickster are 2014 subclasses that SRD 5.2.1 does
-// not carry. They keep their 2014 text, tagged source 'SRD 5.1', until a later
-// decision on whether to keep them. Every other SRD subclass comes from
+// Eldritch Knight and Arcane Trickster are 2014 Player's Handbook subclasses
+// that no SRD carries. They are kept for third-caster coverage, with their 2014
+// text, and tagged source 'PHB 2014'. Every other seeded subclass comes from
 // docs/extracted-srd-json/subclasses.json.
 
 // ── 1/3-Caster Spell Slot Progression ─────────────────────────────────
@@ -110,7 +110,7 @@ export const srdSubclasses = [
   {
     name: 'Eldritch Knight',
     className: 'Fighter',
-    source: 'SRD 5.1',
+    source: 'PHB 2014',
     description:
       'The archetypal Eldritch Knight combines the martial mastery common to all fighters with a careful study of magic. These knights learn a comparatively small number of spells, committing them to memory instead of keeping them in a spellbook.',
     features: [
@@ -155,7 +155,7 @@ export const srdSubclasses = [
   {
     name: 'Arcane Trickster',
     className: 'Rogue',
-    source: 'SRD 5.1',
+    source: 'PHB 2014',
     description:
       'Some rogues enhance their fine-honed skills of stealth and agility with magic, learning tricks of enchantment and illusion. These rogues include pickpockets and burglars, but also pranksters, mischief-makers, and a significant number of adventurers.',
     features: [
